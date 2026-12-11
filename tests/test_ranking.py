@@ -89,6 +89,14 @@ class SitesAndDuplicates(unittest.TestCase):
         self.assertEqual(sum("nasa" in r["url"] for r in out), 2)
         self.assertEqual(len(out), 6)
 
+    def test_renamed_team_is_weak_for_question(self):
+        import websources as W
+        snip = "Founded in 2006 as Jersey Sky Blue, the team was known as Sky Blue FC from 2008 until 2020"
+        self.assertTrue(W.wiki_weak("why is the sky blue", "https://en.wikipedia.org/wiki/Gotham_FC", snippet=snip))
+        self.assertFalse(W.media_clash("why is the sky blue", "Rayleigh scattering", "scattering of light by small particles"))
+        self.assertFalse(W.media_clash("who won the 2020 world series", "Los Angeles Dodgers", "the team won the 2020 World Series"))
+        self.assertFalse(W.media_clash("who founded sky blue fc", "Gotham FC", snip))
+
     def test_short_lists_untouched(self):
         rows = self._rows("a.com", 3)
         self.assertEqual(R.site_variety(rows, 10, "moon", blend.parse_ops("moon")), rows)

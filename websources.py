@@ -203,12 +203,31 @@ _MEDIA_PAREN = re.compile(rf"(?i)\((?:[^()]*\s)?({_MEDIA_KINDS})\)\s*$")
 _MEDIA_LEAD = re.compile(rf"(?i)^[^.]{{0,90}}?\b(?:is|was|are|were) (?:a|an|the) (?:[\w'’-]+ ){{0,4}}?({_MEDIA_KINDS})\b(?: (?:by|from|released|written|directed|recorded|starring)\b|,)")
 
 
+_ORG_SIGN = re.compile(r"(?i)\b(?:the|a|an) (?:[\w'’-]+ ){0,4}?(?:team|club|franchise|company|corporation|band|record label|airline|brand)\b"
+                       r"|\b(?:F\.?C|S\.?C|A\.?F\.?C|Inc|Ltd|LLC)\b")
+
+
+def renamed_clash(q, title, snippet=""):
+    """For a question, a team, club, band or company whose own name shares no word with the search and that only
+    matched through an old or other name: "Gotham FC" ("known as Sky Blue FC") for "why is the sky blue"."""
+    if not _ASKING.match(q or "") or howto.is_howto(q):
+        return False
+    words = topic_words(q)
+    if not words or match_strength(words, title or "") > 0:
+        return False
+    snip = re.sub(r"\s+", " ", strip_tags(snippet or ""))
+    return bool(re.search(r"(?i)\b(?:known as|formerly|renamed|founded as|previously called|originally called)\b", snip)
+                and _ORG_SIGN.search((title or "") + " . " + snip))
+
+
 def media_clash(q, title, snippet=""):
     """A question that doesn't ask about a song, film, band... isn't answered by an article that Wikipedia itself
     labels as one: "We Didn't Start the Fire (Fall Out Boy song)" for "when did fall start this year?".
     Wikipedia uses the bracket to tell same-named things apart, so it's a reliable sign of a different subject."""
     if howto.is_howto(q):
         return False
+    if renamed_clash(q, title, snippet):
+        return True
     m = _MEDIA_PAREN.search(title or "")
     tq = translate.parse_query(q or "")
     if m and tq and tq[0] and tq[1]:
