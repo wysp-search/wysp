@@ -1,0 +1,9 @@
+# Runtime data the server writes: settings, keys, reports, caches, the crawl index.
+data/
+config.json
+keys.json
+reports.jsonl
+/static/fonts/
+__pycache__/
+*.pyc
+.DS_Store

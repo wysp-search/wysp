@@ -1,0 +1,432 @@
+[
+ {
+  "title": "Khan Academy",
+  "url": "https://www.khanacademy.org/",
+  "search_url": "https://www.khanacademy.org/search?page_search_query={q}",
+  "description": "Free lessons, videos and practice in math, science, history and more.",
+  "keywords": [
+   "math",
+   "algebra",
+   "geometry",
+   "fractions",
+   "calculus",
+   "biology",
+   "chemistry",
+   "physics",
+   "photosynthesis",
+   "cells",
+   "economics",
+   "grammar",
+   "history"
+  ],
+  "bands": [
+   "k5",
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "NASA",
+  "url": "https://www.nasa.gov/",
+  "description": "Space, planets, the Moon, Mars, rockets and Earth science from NASA.",
+  "keywords": [
+   "space",
+   "planet",
+   "planets",
+   "moon",
+   "moon landing",
+   "apollo",
+   "mars",
+   "sun",
+   "solar system",
+   "astronaut",
+   "rocket",
+   "galaxy",
+   "stars",
+   "black hole"
+  ],
+  "bands": [
+   "k5",
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "NASA Space Place (for kids)",
+  "url": "https://spaceplace.nasa.gov/",
+  "description": "NASA's science site for kids: planets, the Sun, weather and space technology.",
+  "keywords": [
+   "space",
+   "planet",
+   "planets",
+   "moon",
+   "sun",
+   "solar system",
+   "stars",
+   "weather"
+  ],
+  "bands": [
+   "k5"
+  ]
+ },
+ {
+  "title": "Smithsonian Learning Lab",
+  "url": "https://learninglab.si.edu/",
+  "search_url": "https://learninglab.si.edu/search?st={q}",
+  "description": "Millions of images, recordings and texts from Smithsonian museums.",
+  "keywords": [
+   "art",
+   "museum",
+   "dinosaur",
+   "dinosaurs",
+   "fossils",
+   "history",
+   "native american",
+   "artifacts",
+   "inventions"
+  ],
+  "bands": [
+   "k5",
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "Library of Congress: Classroom materials",
+  "url": "https://www.loc.gov/classroom-materials/",
+  "description": "Primary sources, lesson plans and collections from the Library of Congress.",
+  "keywords": [
+   "primary source",
+   "primary sources",
+   "civil war",
+   "civil rights",
+   "constitution",
+   "presidents",
+   "immigration",
+   "american history",
+   "world war",
+   "slavery"
+  ],
+  "bands": [
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "National Archives: DocsTeach",
+  "url": "https://www.docsteach.org/",
+  "description": "Activities built on primary-source documents from the US National Archives.",
+  "keywords": [
+   "primary source",
+   "constitution",
+   "bill of rights",
+   "declaration of independence",
+   "civil rights",
+   "world war",
+   "american history"
+  ],
+  "bands": [
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "National Geographic Kids",
+  "url": "https://kids.nationalgeographic.com/",
+  "description": "Animals, geography, history and science for younger readers.",
+  "keywords": [
+   "animals",
+   "animal",
+   "geography",
+   "countries",
+   "ocean",
+   "volcano",
+   "volcanoes",
+   "rainforest",
+   "dinosaurs"
+  ],
+  "bands": [
+   "k5",
+   "6-8"
+  ]
+ },
+ {
+  "title": "National Geographic Education",
+  "url": "https://education.nationalgeographic.org/",
+  "description": "Encyclopedic entries, maps and activities on geography and science.",
+  "keywords": [
+   "geography",
+   "maps",
+   "climate",
+   "ecosystem",
+   "ocean",
+   "volcano",
+   "earthquake",
+   "photosynthesis",
+   "biome"
+  ],
+  "bands": [
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "Simple English Wikipedia",
+  "url": "https://simple.wikipedia.org/",
+  "search_url": "https://simple.wikipedia.org/w/index.php?search={q}",
+  "description": "Wikipedia written in simpler English for younger readers and English learners.",
+  "keywords": [
+   "what is",
+   "who was",
+   "definition"
+  ],
+  "bands": [
+   "k5"
+  ]
+ },
+ {
+  "title": "PBS LearningMedia",
+  "url": "https://www.pbslearningmedia.org/",
+  "search_url": "https://www.pbslearningmedia.org/search/?q={q}",
+  "description": "Free videos and lessons from PBS, sorted by grade and subject.",
+  "keywords": [
+   "video",
+   "science",
+   "history",
+   "reading",
+   "civics",
+   "ecosystem",
+   "weather"
+  ],
+  "bands": [
+   "k5",
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "CK-12",
+  "url": "https://www.ck12.org/",
+  "description": "Free textbooks and practice for math and science.",
+  "keywords": [
+   "math",
+   "algebra",
+   "geometry",
+   "biology",
+   "chemistry",
+   "physics",
+   "earth science",
+   "photosynthesis",
+   "cells",
+   "fractions"
+  ],
+  "bands": [
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "Math is Fun",
+  "url": "https://www.mathsisfun.com/",
+  "description": "Plain explanations of math topics, from counting to calculus.",
+  "keywords": [
+   "math",
+   "fractions",
+   "decimals",
+   "percent",
+   "geometry",
+   "algebra",
+   "multiplication",
+   "division"
+  ],
+  "bands": [
+   "k5",
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "Desmos Graphing Calculator",
+  "url": "https://www.desmos.com/calculator",
+  "description": "Free online graphing calculator.",
+  "keywords": [
+   "graph",
+   "graphing",
+   "calculator",
+   "equation",
+   "function",
+   "slope"
+  ],
+  "bands": [
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "BBC Bitesize",
+  "url": "https://www.bbc.co.uk/bitesize",
+  "description": "Short study guides and videos for every subject.",
+  "keywords": [
+   "photosynthesis",
+   "fractions",
+   "science",
+   "english",
+   "revision",
+   "history"
+  ],
+  "bands": [
+   "k5",
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "USGS Water and Earth Science School",
+  "url": "https://www.usgs.gov/special-topics/water-science-school",
+  "description": "The US Geological Survey explains water, rocks, earthquakes and maps.",
+  "keywords": [
+   "water cycle",
+   "earthquake",
+   "earthquakes",
+   "rocks",
+   "minerals",
+   "volcano",
+   "groundwater"
+  ],
+  "bands": [
+   "k5",
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "NOAA SciJinks",
+  "url": "https://scijinks.gov/",
+  "description": "Weather and climate explained by NOAA and NASA.",
+  "keywords": [
+   "weather",
+   "hurricane",
+   "tornado",
+   "climate",
+   "clouds",
+   "seasons",
+   "water cycle"
+  ],
+  "bands": [
+   "k5",
+   "6-8"
+  ]
+ },
+ {
+  "title": "KidsHealth (Nemours)",
+  "url": "https://kidshealth.org/",
+  "description": "Health information written for kids, teens and parents by doctors.",
+  "keywords": [
+   "health",
+   "puberty",
+   "nutrition",
+   "sleep",
+   "feelings",
+   "anxiety",
+   "bullying",
+   "body",
+   "illness"
+  ],
+  "bands": [
+   "k5",
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "MedlinePlus",
+  "url": "https://medlineplus.gov/",
+  "description": "Trusted health information from the US National Library of Medicine.",
+  "keywords": [
+   "disease",
+   "health",
+   "cancer",
+   "breast cancer",
+   "diabetes",
+   "asthma",
+   "vaccine",
+   "medicine",
+   "sexual health",
+   "drug abuse prevention"
+  ],
+  "bands": [
+   "9-12"
+  ]
+ },
+ {
+  "title": "988 Suicide & Crisis Lifeline",
+  "url": "https://988lifeline.org/",
+  "description": "Free, confidential support 24/7. Call or text 988 in the US.",
+  "keywords": [
+   "suicide",
+   "suicide prevention",
+   "self harm",
+   "self harm help",
+   "crisis",
+   "depression"
+  ],
+  "bands": [
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "Purdue OWL",
+  "url": "https://owl.purdue.edu/",
+  "description": "How to write essays and cite sources in MLA, APA and Chicago style.",
+  "keywords": [
+   "essay",
+   "citation",
+   "cite",
+   "mla",
+   "apa",
+   "bibliography",
+   "thesis",
+   "grammar"
+  ],
+  "bands": [
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "Project Gutenberg",
+  "url": "https://www.gutenberg.org/",
+  "search_url": "https://www.gutenberg.org/ebooks/search/?query={q}",
+  "description": "Over 70,000 free ebooks of classic literature.",
+  "keywords": [
+   "book",
+   "books",
+   "novel",
+   "shakespeare",
+   "poem",
+   "poetry",
+   "literature"
+  ],
+  "bands": [
+   "6-8",
+   "9-12"
+  ]
+ },
+ {
+  "title": "US Holocaust Memorial Museum Encyclopedia",
+  "url": "https://encyclopedia.ushmm.org/",
+  "description": "Reliable history of the Holocaust and World War II.",
+  "keywords": [
+   "holocaust",
+   "world war 2",
+   "world war ii",
+   "nazi",
+   "anne frank"
+  ],
+  "bands": [
+   "6-8",
+   "9-12"
+  ]
+ }
+]

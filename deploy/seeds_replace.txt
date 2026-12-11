@@ -1,0 +1,4 @@
+# Seed addresses that moved or died. "old new" or "old -".
+https://openstax.org/books/ https://openstax.org/subjects
+https://www.census.gov/programs-surveys/sis/ https://www.census.gov/schools/
+https://earthobservatory.nasa.gov/ https://science.nasa.gov/earth/earth-observatory/

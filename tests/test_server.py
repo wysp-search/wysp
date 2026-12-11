@@ -1,0 +1,53 @@
+"""The whole server, started on a spare port with the network off: pages answer and nothing crashes."""
+from tests import _offline  # noqa: F401
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import server
+
+
+class Smoke(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def get(self, path):
+        try:
+            with self.opener.open(f"http://127.0.0.1:{self.port}{path}", timeout=20) as r:
+                return r.status, r.read().decode()
+        except urllib.error.HTTPError as ex:
+            return ex.code, ex.read().decode()
+
+    def test_pages(self):
+        for path in ("/", "/about", "/privacy", "/contact", "/offline", "/sw.js", "/robots.txt",
+                     "/search?q=15%25+of+80", "/search?q=world+clock"):
+            with self.subTest(path=path):
+                status, body = self.get(path)
+                self.assertEqual(status, 200)
+                self.assertTrue(body)
+
+    def test_unknown_page_and_admin(self):
+        self.assertEqual(self.get("/no-such-page")[0], 404)
+        self.assertIn(self.get("/admin")[0], (200, 401))
+
+    def test_searchtests_names_reachable(self):
+        # searchtests.py runs inside the server and reaches these through it
+        for name in ("blended_search", "instant_answer", "quoted_answer", "how_answer", "extra_cards", "follow_quote",
+                     "fetch_word", "word_def_ok", "places_panel", "panel_for", "wiki_title_fits", "name_only",
+                     "spelling_doubt", "media_search", "extra_tab_html", "teacher_html", "local_query", "_req", "_quiet"):
+            self.assertTrue(hasattr(server, name), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

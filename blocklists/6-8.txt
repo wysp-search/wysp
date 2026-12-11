@@ -1,0 +1,3 @@
+# Extra sites blocked for grades 6-8 (K-5 inherits this list too).
+discord.com
+omegle.com

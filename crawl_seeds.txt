@@ -1,0 +1,134 @@
+# Sites WyspBot crawls for the Wysp index. One per line:  start-URL  max-pages
+# WyspBot only goes below the start URL's folder, obeys robots.txt, and waits
+# at least 2 seconds between requests to a site. Add or remove lines any time.
+# Before adding a site, check its terms of use allow search engines to index it.
+
+# Space and Earth science
+https://spaceplace.nasa.gov/            1500
+https://science.nasa.gov/               4000
+https://scijinks.gov/                   800
+https://oceanservice.noaa.gov/          2000
+https://oceanexplorer.noaa.gov/         2000
+https://www.weather.gov/safety/         800
+https://www.usgs.gov/special-topics/    3000
+https://www.climate.gov/                1500
+
+# History, civics and culture
+https://www.loc.gov/classroom-materials/ 2000
+https://www.archives.gov/milestone-documents/ 300
+https://docsteach.org/                  2000
+https://www.nps.gov/                    5000
+https://encyclopedia.ushmm.org/         2000
+https://www.si.edu/                     2000
+https://ocean.si.edu/                   1500
+https://naturalhistory.si.edu/          1500
+https://airandspace.si.edu/             2000
+https://americanhistory.si.edu/         1500
+https://www.metmuseum.org/toah/         2000
+
+# Health
+https://kidshealth.org/                 3000
+https://medlineplus.gov/                3000
+https://www.cdc.gov/                    3000
+
+# Math, writing and open textbooks
+https://www.mathsisfun.com/             2500
+https://owl.purdue.edu/owl/             1500
+https://openstax.org/subjects           5000
+https://chem.libretexts.org/            3000
+https://bio.libretexts.org/             3000
+https://phys.libretexts.org/            3000
+https://www.physicsclassroom.com/       1500
+https://ocw.mit.edu/                    3000
+
+# Government data for students
+https://www.census.gov/schools/ 300
+https://www.bls.gov/k12/                200
+https://www.eia.gov/kids/               300
+https://www.epa.gov/students/           300
+https://www.fws.gov/                    1500
+
+# More trusted sites, to grow the Wysp index faster. Government sites are public
+# information; each site's robots.txt still decides what WyspBot may read.
+https://www.nasa.gov/                   8000
+https://www.jpl.nasa.gov/               3000
+https://science.nasa.gov/earth/earth-observatory/ 3000
+https://www.noaa.gov/                   3000
+https://www.weather.gov/                3000
+https://www.usgs.gov/                   6000
+https://www.epa.gov/                    4000
+https://www.energy.gov/                 2000
+https://www.eia.gov/energyexplained/    1500
+https://www.nist.gov/                   2000
+https://www.nih.gov/                    2000
+https://www.fda.gov/consumers/          1000
+https://www.ready.gov/                  800
+https://www.usa.gov/                    2000
+https://www.archives.gov/               3000
+https://www.senate.gov/                 1500
+https://history.house.gov/              1500
+https://www.census.gov/library/         1500
+https://www.loc.gov/                    5000
+https://www.smithsonianmag.com/         3000
+https://plato.stanford.edu/             4000
+https://phet.colorado.edu/              800
+
+# Seed sites for the searches people actually make. Government, university
+# extension, Wikimedia and open-licence sites only; each site's robots.txt still decides.
+# Cooking, gardening, home and money how-tos
+https://extension.psu.edu/              4000
+https://extension.umn.edu/              3000
+https://extension.illinois.edu/         2000
+https://nchfp.uga.edu/                  600
+https://www.myplate.gov/                2000
+https://www.foodsafety.gov/             400
+https://consumer.ftc.gov/               1000
+https://www.irs.gov/                    2000
+https://www.ssa.gov/                    1500
+https://studentaid.gov/                 800
+# Open reference and hobby wikis (CC BY-SA)
+https://en.wikibooks.org/wiki/          4000
+https://en.wikivoyage.org/wiki/         4000
+https://www.appropedia.org/             1500
+https://www.newworldencyclopedia.org/entry/ 3000
+# Coding and computers
+https://developer.mozilla.org/en-US/docs/ 5000
+https://docs.python.org/3/              1500
+# Libraries
+https://guides.loc.gov/                 2000
+https://www.nypl.org/blog/              1500
+https://dp.la/primary-source-sets/      800
+
+# Weak spots, where the free sources come up empty. Government, university,
+# Mozilla and open-licence help sites only; each site's robots.txt still decides.
+# How-to: home, garden, food and safety
+https://www.energy.gov/energysaver/     1000
+https://hgic.clemson.edu/               1500
+https://extension.oregonstate.edu/      2000
+https://www.canr.msu.edu/               2000
+https://www.fsis.usda.gov/food-safety/  800
+# Product help, recalls and consumer tech
+https://www.cpsc.gov/                   1500
+https://www.energystar.gov/             1500
+https://www.fueleconomy.gov/            500
+https://www.nhtsa.gov/                  1000
+https://www.fcc.gov/consumers/          800
+https://support.mozilla.org/en-US/kb/   2000
+https://help.ubuntu.com/                800
+https://wiki.archlinux.org/title/       2000
+# Local info: parks, public lands and travel
+https://www.fs.usda.gov/                2000
+https://www.blm.gov/                    1000
+
+# Ordinary how-to pages for the devices and apps people use. The makers' official help
+# centers: no ads, no stores. Each site's robots.txt still decides; how-to tests that fail also pull in
+# matching help pages from Common Crawl (learnindex.HELP_CENTERS).
+https://support.google.com/chromebook/  800
+https://support.google.com/docs/        600
+https://support.google.com/edu/classroom/ 400
+https://support.apple.com/guide/mac-help/ 800
+https://support.apple.com/guide/iphone/ 800
+https://support.apple.com/guide/ipad/   600
+https://support.microsoft.com/en-us/windows/ 1500
+https://support.microsoft.com/en-us/office/ 2000
+https://edu.gcfglobal.org/en/           3000

@@ -1,0 +1,11 @@
+# Extra sites blocked for grades K-5 only.
+# Social media and chat sites not suited to young children.
+tiktok.com
+instagram.com
+snapchat.com
+facebook.com
+x.com
+twitter.com
+reddit.com
+discord.com
+twitch.tv

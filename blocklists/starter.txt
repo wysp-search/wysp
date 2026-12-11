@@ -1,0 +1,7 @@
+# Starter blocklist (tiny, for testing). One domain per line, or hosts format.
+# For real use, add a maintained adult/gambling list to "blocklist_files"
+# in config.json, e.g. a hosts file from github.com/StevenBlack/hosts (porn +
+# gambling extensions) or the UT1 Toulouse blacklist "adult" category.
+spammy-casino.example
+# Sites that help students get around the school filter.
+gamesunblocked.example
