@@ -26,7 +26,7 @@ from trees import tree_about, tree_foot
 from pagekit import (
     COMMUNITY_FACTS_PATH, OG_DESC, REPORT_REASONS, TEACHER_SITES, TIPS, TRY_ASK, TRY_ASK_KIDS,
     WDFACTS_PATH, _read_list, block_html, daily, featured_art, gentle_event, gleam_span, home_tabs,
-    ip_town, local_today, og_tags, safe_form, safe_toggle, seasonal_logo, sw_script, youtube_key_saved,
+    ip_town, local_today, og_tags, robots_meta, safe_form, safe_toggle, seasonal_logo, sw_script, youtube_key_saved,
 )
 from toolcards import (
     calc_card, conv_card, fx_card, periodic_card, picker_card, tool_answer, wordcount_card,
@@ -289,6 +289,7 @@ def home(cfg, prefs, band, school=False, fact_n=None):
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>{e(SITE_NAME)}: {e(tagline)}</title>
 <meta name="description" content="{e(SITE_NAME)} is a private search engine with no ads, no AI answers and no tracking.">
+{robots_meta()}
 {og_tags(SITE_NAME + ": " + tagline, OG_DESC)}
 <link rel="stylesheet" href="/static/style.css?v={WYSP_VERSION}">
 <link rel="icon" href="/static/favicon.svg?v={WYSP_VERSION}" type="image/svg+xml">

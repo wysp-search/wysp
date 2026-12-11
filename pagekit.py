@@ -47,6 +47,36 @@ def og_tags(title, desc):
 OG_DESC = "A private search engine with no ads, no AI answers and no tracking."
 
 
+# Search engines may list only these info pages, on the main address and with no ?query. Everything else
+# (results, images, admin, tools, school addresses) gets noindex, so no one's search ever shows up in Google or Bing.
+INDEX_PAGES = ("/", "/about", "/for-schools", "/students", "/today", "/skills", "/offline", "/tips",
+               "/default", "/teachers", "/art", "/privacy", "/contact", "/bot", "/lists")
+
+
+def indexable(host, path, query=""):
+    host = (host or "").split(":")[0].lower()
+    return path in INDEX_PAGES and not query and host in (EMAIL_DOMAIN, "", "localhost", "127.0.0.1")
+
+
+def robots_meta():
+    """noindex for a page that isn't on the list above; a canonical address for one that is."""
+    if getattr(_req, "index", False):
+        return f'<link rel="canonical" href="{SITE_URL}{_req.index_path}">'
+    return '<meta name="robots" content="noindex">'
+
+
+def sitemap_xml():
+    urls = "".join(f"<url><loc>{SITE_URL}{p}</loc></url>" for p in INDEX_PAGES)
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n'
+
+
+def robots_txt():
+    return ("User-agent: *\nDisallow: /search\nDisallow: /img\nDisallow: /icon\nDisallow: /tile\nDisallow: /admin\n"
+            "Disallow: /report\nDisallow: /students/practice\nDisallow: /today/book/\nDisallow: /skills/file/\n"
+            "Disallow: /late\nDisallow: /suggest\nDisallow: /discover-part\nDisallow: /translate-part\n"
+            f"\nSitemap: {SITE_URL}/sitemap.xml\n")
+
+
 def page(title, body, prefs, q="", school=False, cfg=None, tab=""):
     return f"""<!doctype html>
 <html lang="en" data-theme="{e(prefs.get('theme', DEFAULT_THEME))}">
@@ -55,6 +85,7 @@ def page(title, body, prefs, q="", school=False, cfg=None, tab=""):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>{e(title)}</title>
+{robots_meta()}
 {og_tags(title, OG_DESC)}
 <link rel="stylesheet" href="/static/style.css?v={WYSP_VERSION}">
 <link rel="icon" href="/static/favicon.svg?v={WYSP_VERSION}" type="image/svg+xml">

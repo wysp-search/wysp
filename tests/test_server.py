@@ -37,6 +37,32 @@ class Smoke(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertTrue(body)
 
+    def head(self, path):
+        with self.opener.open(f"http://127.0.0.1:{self.port}{path}", timeout=20) as r:
+            return r.headers.get("X-Robots-Tag"), r.read().decode()
+
+    def test_only_info_pages_indexed(self):
+        for path in ("/", "/about", "/students", "/today"):
+            with self.subTest(path=path):
+                tag, body = self.head(path)
+                self.assertIsNone(tag)
+                self.assertNotIn('name="robots"', body)
+                self.assertIn('rel="canonical" href="https://askwysp.org' + path + '"', body)
+        for path in ("/search?q=frogs", "/?fact=2", "/settings", "/about?x=1"):
+            with self.subTest(path=path):
+                tag, body = self.head(path)
+                self.assertEqual(tag, "noindex")
+                self.assertIn('<meta name="robots" content="noindex">', body)
+        robots = self.get("/robots.txt")[1]
+        self.assertIn("Disallow: /search", robots)
+        self.assertIn("Sitemap: https://askwysp.org/sitemap.xml", robots)
+        status, xml = self.get("/sitemap.xml")
+        self.assertEqual(status, 200)
+        self.assertIn("<loc>https://askwysp.org/for-schools</loc>", xml)
+        self.assertNotIn("/search", xml)
+        for path in ("/robots.txt", "/sitemap.xml"):
+            self.assertIsNone(self.head(path)[0])
+
     def test_unknown_page_and_admin(self):
         self.assertEqual(self.get("/no-such-page")[0], 404)
         self.assertIn(self.get("/admin")[0], (200, 401))

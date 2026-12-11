@@ -87,8 +87,8 @@ from blend import WHEN_LABEL, blended_search, osw, paid_skip, parse_ops, suggest
 from trees import tree_link
 from pagekit import (
     COMMUNITY_FACTS_PATH, REPORT_REASONS, TAB_LABELS, TEACHER_HOSTS, WDFACTS_PATH, _read_list, _zone,
-    fetch_word, gentle_event, load_facts, local_today, page, report_form, suggestions, tab_kinds,
-    word_def_ok, zone_for_prefs,
+    fetch_word, gentle_event, indexable, load_facts, local_today, page, report_form, robots_txt, sitemap_xml,
+    suggestions, tab_kinds, word_def_ok, zone_for_prefs,
 )
 from toolcards import instant_answer, side_extras, tool_form_query, translate_body, translate_result
 from answerbox import how_answer, prefetch_quote, quoted_answer
@@ -148,6 +148,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         headers = {**SEC_HEADERS, **(extra or {})}
+        if not (getattr(_req, "index", False) and status == 200) and "X-Robots-Tag" not in headers \
+                and not self.path.startswith(("/static/", "/robots.txt", "/sitemap.xml")):
+            headers["X-Robots-Tag"] = "noindex"      # only the listed info pages may appear in search engines
         if self.school():      # school addresses never ask for a student's location
             headers["Permissions-Policy"] = headers["Permissions-Policy"].replace("geolocation=(self)", "geolocation=()")
         for k, v in headers.items():
@@ -296,6 +299,7 @@ class Handler(BaseHTTPRequestHandler):
         band = self.band(cfg, qs)
         _req.band, _req.cite, _req.archive = band, cfg.get("cite", True), cfg.get("archive", True)
         path = u.path
+        _req.index, _req.index_path = indexable(self.host(), path, u.query), path
         school = self.school()
         _req.school = school
         pg = lambda title, body, q="", tab="": page(title, body, prefs, q, school, cfg, tab)
@@ -426,7 +430,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, "Not found", "text/plain")
             return self.send(200, data, "image/png", {"Cache-Control": "public, max-age=604800"})
         if path == "/robots.txt":
-            return self.send(200, "User-agent: *\nDisallow: /search\nDisallow: /img\nDisallow: /icon\nDisallow: /tile\nDisallow: /admin\nDisallow: /report\nDisallow: /students/practice\nDisallow: /today/book/\nDisallow: /skills/file/\n", "text/plain")
+            return self.send(200, robots_txt(), "text/plain")
+        if path == "/sitemap.xml":
+            return self.send(200, sitemap_xml(), "application/xml; charset=utf-8", extra={"Cache-Control": "public, max-age=86400"})
         if path == "/healthz":
             return self.send(200, f"ok {WYSP_VERSION}", "text/plain")
         if path == "/.well-known/school-search.json":
@@ -666,6 +672,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, pg("Not found", "<p>Page not found.</p>"))
 
     def do_POST(self):
+        _req.index = False
         length = min(int(self.headers.get("Content-Length", 0) or 0), 200_000)
         form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
         get = lambda k: form.get(k, [""])[0]
