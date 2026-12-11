@@ -82,6 +82,13 @@ class SitesAndDuplicates(unittest.TestCase):
         rows = self._rows("nasa.gov", 5) + self._rows("b.com", 5)
         self.assertEqual(R.site_variety(rows, 4, "nasa moon", blend.parse_ops("nasa moon"))[:4], rows[:4])
 
+    def test_short_list_drops_third_from_one_site(self):
+        # "why is the sky blue" showed NASA Space Place three times in a row on a short first page
+        rows = self._rows("a.com", 2) + self._rows("spaceplace.nasa.gov", 3) + self._rows("b.com", 2)
+        out = R.site_variety(rows, 13, "why is the sky blue", blend.parse_ops("why is the sky blue"))
+        self.assertEqual(sum("nasa" in r["url"] for r in out), 2)
+        self.assertEqual(len(out), 6)
+
     def test_short_lists_untouched(self):
         rows = self._rows("a.com", 3)
         self.assertEqual(R.site_variety(rows, 10, "moon", blend.parse_ops("moon")), rows)

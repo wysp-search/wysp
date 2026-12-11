@@ -528,5 +528,5 @@ def blended_search(q, page, cfg, safe, band, paid=True, region="", when=""):
         ranked = [m for m in again if ops_keep(m, strict)]
         failed = list(failed) + list(failed2)
         per_source = {**{k: 1 for k in used2}, **per_source}
-    ranked = site_variety(ranked, n, q, ops)
+    ranked = site_variety(ranked, n + 3, q, ops)      # a page shows up to n + 3 (see server.py)
     return ranked, sorted(set(failed)), sorted(per_source)

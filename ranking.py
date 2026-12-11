@@ -300,9 +300,10 @@ def drop_near_duplicates(merged):
 
 
 def site_variety(ranked, n, q, ops):
-    """At most two results from one site on the first page; the rest wait further down.
-    Searching for the site itself (its name, or site:) is exempt."""
-    if ops.get("site") or len(ranked) <= n:
+    """At most two results from one site in the first n (the whole first page); the rest wait further down.
+    When there aren't enough other results to push them past the page, the extra ones are left out,
+    unless that would leave fewer than 3 results. Searching for the site itself (its name, or site:) is exempt."""
+    if ops.get("site"):
         return ranked
     qn = re.sub(r"[^a-z0-9]", "", q.lower())
     first, later, count = [], [], {}
@@ -314,7 +315,11 @@ def site_variety(ranked, n, q, ops):
             count[k] = count.get(k, 0) + 1
         else:
             later.append(m)
-    return first + later
+    if len(first) >= n:
+        return first + later
+    if len(first) >= 3:
+        return first
+    return ranked
 
 
 def bold_words(text_html, q):
