@@ -400,19 +400,50 @@ def weather_query(q):
     return place
 
 
+_COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]
+
+
+def nws_observation(props, now=None, max_age=7200):
+    """One station's latest reading from api.weather.gov as a "Now" period in °F, or None when it has no
+    temperature or is more than max_age seconds old (stations sometimes stop reporting for hours)."""
+    t = (props.get("temperature") or {}).get("value")
+    if t is None:
+        return None
+    try:
+        when = dt.datetime.fromisoformat(str(props.get("timestamp", "")).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=dt.timezone.utc)
+    if ((now or dt.datetime.now(dt.timezone.utc)) - when).total_seconds() > max_age:
+        return None
+    wind = ""
+    ws, wd = (props.get("windSpeed") or {}).get("value"), (props.get("windDirection") or {}).get("value")
+    if ws is not None:
+        mph = round(ws / 1.609344)
+        wind = "Calm" if mph == 0 else f"{mph} mph" + (f" {_COMPASS[int((wd % 360) / 22.5 + 0.5) % 16]}" if wd is not None else "")
+    return {"name": "Now", "temp": round(t * 9 / 5 + 32), "unit": "F", "short": props.get("textDescription") or "",
+            "wind": wind, "day": True, "obs": True}
+
+
 def nws_forecast(lat, lon, ua):
-    """Forecast from api.weather.gov (US only). None outside the US."""
+    """Forecast from api.weather.gov (US only), None outside the US. The first entry is the latest reading
+    from the nearest reporting weather station ("Now") when one has reported in the last 2 hours; the forecast
+    periods ("Tonight", "Friday"...) follow. Without it the first forecast period would stand in for "now",
+    so at night the homepage would show tonight's low instead of the temperature outside."""
     lat, lon = round(lat, 2), round(lon, 2)
     base = os.environ.get("NWS_URL", "https://api.weather.gov/")
 
     def point():
         try:
-            return (_json(f"{base}points/{lat},{lon}", ua).get("properties") or {}).get("forecast")
+            pr = _json(f"{base}points/{lat},{lon}", ua).get("properties") or {}
         except urllib.error.HTTPError as ex:
             if ex.code == 404:
-                return ""          # not a US location
+                return {}          # not a US location
             raise
-    url = _cached(("nwspt", lat, lon), 30 * 86400, point)
+        return {"forecast": pr.get("forecast") or "", "stations": pr.get("observationStations") or ""}
+    pt = _cached(("nwspt2", lat, lon), 30 * 86400, point)
+    url = pt.get("forecast")
     if not url:
         return None
 
@@ -421,7 +452,39 @@ def nws_forecast(lat, lon, ua):
         return [{"name": p.get("name", ""), "temp": p.get("temperature"), "unit": p.get("temperatureUnit", "F"),
                  "short": p.get("shortForecast", ""), "wind": f'{p.get("windSpeed", "")} {p.get("windDirection", "")}'.strip(),
                  "day": bool(p.get("isDaytime"))} for p in periods[:6]]
-    return _cached(("nwsfc", url), 1800, fc)
+    periods = _cached(("nwsfc", url), 1800, fc)
+    now = nws_now(pt.get("stations"), ua)
+    if now and not now["short"] and periods:
+        now = dict(now, short=periods[0]["short"])
+    return ([now] + periods[:5]) if now else periods
+
+
+def nws_now(stations_url, ua):
+    """The latest reading from the nearest of the forecast point's stations that reported recently (NWS lists
+    them nearest first). Kept 10 minutes; stations usually report once an hour. None if none answer."""
+    if not stations_url:
+        return None
+
+    def ids():
+        feats = _json(stations_url, ua).get("features") or []
+        return [(f.get("properties") or {}).get("stationIdentifier") for f in feats[:3]]
+
+    def go():
+        try:
+            sts = _cached(("nwsst", stations_url), 7 * 86400, ids)
+        except Exception:
+            return None
+        base = os.environ.get("NWS_URL", "https://api.weather.gov/")
+        for sid in [s for s in sts if s]:
+            try:
+                obs = nws_observation(_json(f"{base}stations/{sid}/observations/latest", ua, timeout=3).get("properties") or {})
+            except Exception:
+                continue
+            if obs:
+                obs["station"] = sid
+                return obs
+        return None
+    return _cached(("nwsnow", stations_url), 600, go, short=(120, lambda v: v is None))
 
 
 _WMO = {0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy", 45: "Fog", 48: "Freezing fog", 51: "Light drizzle",

@@ -229,6 +229,8 @@ def instant_answer(q, prefs, qs, school, cfg, filt):
         if not fc:
             return ""
         now, rest = fc[0], fc[1:6]
+        if now.get("station"):
+            credit = credit[:-1] + f', temperature now from weather station {e(now["station"])}.'
         cells = "".join(f'<li><span class="wn">{e(p["name"])}</span><span class="wt">{e(p["temp"])}°{e(p["unit"])}</span><span class="ws">{e(p["short"])}</span></li>' for p in rest)
         return (f'<aside class="answer wx"><h2 class="a-word">Weather near {e(g[2])}</h2>'
                 f'<p class="wx-now"><span class="a-big">{e(now["temp"])}°{e(now["unit"])}</span><span>{e(now["name"])}: {e(now["short"])}{('<br><span class="muted">Wind ' + e(now["wind"]) + '</span>') if now["wind"] else ""}</span></p>'

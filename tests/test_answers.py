@@ -107,3 +107,48 @@ class WikiPages(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Weather(unittest.TestCase):
+    """At night the first forecast period is "Tonight"'s low, not the temperature outside."""
+    PTS = {"properties": {"forecast": "https://nws.test/gridpoints/CTP/1,1/forecast",
+                          "observationStations": "https://nws.test/gridpoints/CTP/1,1/stations"}}
+    FC = {"properties": {"periods": [
+        {"name": "Tonight", "temperature": 19, "temperatureUnit": "F", "shortForecast": "Clear", "isDaytime": False},
+        {"name": "Friday", "temperature": 36, "temperatureUnit": "F", "shortForecast": "Sunny", "isDaytime": True}]}}
+    STS = {"features": [{"properties": {"stationIdentifier": "KMDT"}}, {"properties": {"stationIdentifier": "KCXY"}}]}
+
+    def obs(self, temp_c, minutes_ago):
+        when = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=minutes_ago)
+        return {"properties": {"timestamp": when.isoformat(), "textDescription": "Clear",
+                               "temperature": {"value": temp_c}, "windSpeed": {"value": 16.0}, "windDirection": {"value": 300}}}
+
+    def run_fc(self, routes, lat):
+        answers._cache.clear()
+
+        def fake(url, ua, timeout=None):
+            for k, v in routes.items():
+                if url.endswith(k):
+                    if isinstance(v, Exception):
+                        raise v
+                    return v
+            raise AssertionError(url)
+        with mock.patch.object(answers, "_json", side_effect=fake):
+            return answers.nws_forecast(lat, -76.73, "test")
+
+    def test_now_is_the_station_reading_not_tonights_low(self):
+        fc = self.run_fc({"forecast": self.FC, "stations": self.STS, "/points/40.2,-76.73": self.PTS,
+                          "KMDT/observations/latest": self.obs(-1.1, 20)}, 40.2)
+        self.assertEqual((fc[0]["name"], fc[0]["temp"], fc[0]["unit"], fc[0]["station"]), ("Now", 30, "F", "KMDT"))
+        self.assertEqual(fc[0]["wind"], "10 mph WNW")
+        self.assertEqual([p["name"] for p in fc[1:]], ["Tonight", "Friday"])
+
+    def test_stale_or_empty_station_falls_back(self):
+        fc = self.run_fc({"forecast": self.FC, "stations": self.STS, "/points/40.21,-76.73": self.PTS,
+                          "KMDT/observations/latest": self.obs(None, 5),
+                          "KCXY/observations/latest": self.obs(0.0, 30)}, 40.21)
+        self.assertEqual((fc[0]["temp"], fc[0]["station"]), (32, "KCXY"))
+        fc = self.run_fc({"forecast": self.FC, "stations": self.STS, "/points/40.22,-76.73": self.PTS,
+                          "KMDT/observations/latest": self.obs(5.0, 300),
+                          "KCXY/observations/latest": OSError("down")}, 40.22)
+        self.assertEqual(fc[0]["name"], "Tonight")     # no recent reading: the forecast, as before

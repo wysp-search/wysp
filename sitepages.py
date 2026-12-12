@@ -80,7 +80,7 @@ def home_weather(prefs, school):
             if fc is None:
                 fc = answers.open_meteo(g[0], g[1], UA)
             return fc[0] if fc else None
-        now = _pool.submit(cached_call, "homewx", lambda *_: get(), key, 1800).result(timeout=1.5)
+        now = _pool.submit(cached_call, "homewx", lambda *_: get(), key, 600).result(timeout=1.5)
         if not now:
             return ""
     except Exception:
