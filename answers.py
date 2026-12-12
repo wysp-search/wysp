@@ -422,15 +422,19 @@ def nws_observation(props, now=None, max_age=7200):
     if ws is not None:
         mph = round(ws / 1.609344)
         wind = "Calm" if mph == 0 else f"{mph} mph" + (f" {_COMPASS[int((wd % 360) / 22.5 + 0.5) % 16]}" if wd is not None else "")
+    def f(key):
+        v = (props.get(key) or {}).get("value")
+        return None if v is None else round(v * 9 / 5 + 32)
+    feels = f("windChill") if f("windChill") is not None else f("heatIndex")
+    hum = (props.get("relativeHumidity") or {}).get("value")
     return {"name": "Now", "temp": round(t * 9 / 5 + 32), "unit": "F", "short": props.get("textDescription") or "",
-            "wind": wind, "day": True, "obs": True}
+            "wind": wind, "day": True, "obs": True, "feels": feels, "humidity": None if hum is None else round(hum),
+            "dew": f("dewpoint"), "when": when}
 
 
-def nws_forecast(lat, lon, ua):
-    """Forecast from api.weather.gov (US only), None outside the US. The first entry is the latest reading
-    from the nearest reporting weather station ("Now") when one has reported in the last 2 hours; the forecast
-    periods ("Tonight", "Friday"...) follow. Without it the first forecast period would stand in for "now",
-    so at night the homepage would show tonight's low instead of the temperature outside."""
+def nws_point(lat, lon, ua):
+    """api.weather.gov's facts for a map point: forecast and station addresses and the nearest town
+    ("Middletown, PA"). Empty outside the US. Kept 30 days."""
     lat, lon = round(lat, 2), round(lon, 2)
     base = os.environ.get("NWS_URL", "https://api.weather.gov/")
 
@@ -441,8 +445,19 @@ def nws_forecast(lat, lon, ua):
             if ex.code == 404:
                 return {}          # not a US location
             raise
-        return {"forecast": pr.get("forecast") or "", "stations": pr.get("observationStations") or ""}
-    pt = _cached(("nwspt2", lat, lon), 30 * 86400, point)
+        rl = (pr.get("relativeLocation") or {}).get("properties") or {}
+        town = ", ".join(x for x in (str(rl.get("city") or "").strip(), str(rl.get("state") or "").strip()) if x)
+        return {"forecast": pr.get("forecast") or "", "hourly": pr.get("forecastHourly") or "",
+                "stations": pr.get("observationStations") or "", "town": town}
+    return _cached(("nwspt3", lat, lon), 30 * 86400, point)
+
+
+def nws_forecast(lat, lon, ua):
+    """Forecast from api.weather.gov (US only), None outside the US. The first entry is the latest reading
+    from the nearest reporting weather station ("Now") when one has reported in the last 2 hours; the forecast
+    periods ("Tonight", "Friday"...) follow. Without it the first forecast period would stand in for "now",
+    so at night the homepage would show tonight's low instead of the temperature outside."""
+    pt = nws_point(lat, lon, ua)
     url = pt.get("forecast")
     if not url:
         return None
@@ -451,12 +466,84 @@ def nws_forecast(lat, lon, ua):
         periods = (_json(url, ua).get("properties") or {}).get("periods") or []
         return [{"name": p.get("name", ""), "temp": p.get("temperature"), "unit": p.get("temperatureUnit", "F"),
                  "short": p.get("shortForecast", ""), "wind": f'{p.get("windSpeed", "")} {p.get("windDirection", "")}'.strip(),
-                 "day": bool(p.get("isDaytime"))} for p in periods[:6]]
-    periods = _cached(("nwsfc", url), 1800, fc)
+                 "day": bool(p.get("isDaytime")), "pop": (p.get("probabilityOfPrecipitation") or {}).get("value"),
+                 "detail": p.get("detailedForecast", "")}
+                for p in periods[:14]]
+    periods = _cached(("nwsfc2", url), 1800, fc)
     now = nws_now(pt.get("stations"), ua)
-    if now and not now["short"] and periods:
-        now = dict(now, short=periods[0]["short"])
-    return ([now] + periods[:5]) if now else periods
+    if now and periods:
+        now = dict(now, short=now["short"] or periods[0]["short"], pop=periods[0].get("pop"))
+    return ([now] + periods) if now else periods
+
+
+def nws_hourly(lat, lon, ua, hours=12):
+    """The next hours from api.weather.gov's hourly forecast: start time (local, as NWS gives it), °F,
+    words, chance of rain or snow. [] when there's none. Kept 30 minutes."""
+    url = nws_point(lat, lon, ua).get("hourly")
+    if not url:
+        return []
+
+    def go():
+        out = []
+        for p in ((_json(url, ua, timeout=4).get("properties") or {}).get("periods") or [])[:36]:
+            try:
+                start = dt.datetime.fromisoformat(str(p.get("startTime", "")))
+            except ValueError:
+                continue
+            out.append({"start": start, "temp": p.get("temperature"), "unit": p.get("temperatureUnit", "F"),
+                        "short": p.get("shortForecast", ""), "day": bool(p.get("isDaytime")),
+                        "pop": (p.get("probabilityOfPrecipitation") or {}).get("value")})
+        return out
+    now = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=50)
+    return [h for h in _cached(("nwshr", url), 1800, go) if h["start"] > now][:hours]
+
+
+def nws_alerts(lat, lon, ua):
+    """Active National Weather Service alerts for a point (warnings, watches, advisories), most serious first.
+    Kept 5 minutes. [] when there are none or the service doesn't answer."""
+    lat, lon = round(lat, 2), round(lon, 2)
+    base = os.environ.get("NWS_URL", "https://api.weather.gov/")
+    rank = {"Extreme": 0, "Severe": 1, "Moderate": 2, "Minor": 3}
+
+    def go():
+        try:
+            feats = _json(f"{base}alerts/active?point={lat},{lon}", ua, timeout=3).get("features") or []
+        except Exception:
+            return None
+        out, seen = [], set()
+        for f in feats:
+            pr = f.get("properties") or {}
+            ev = str(pr.get("event") or "").strip()
+            if not ev or ev in seen or pr.get("status", "Actual") != "Actual":
+                continue
+            seen.add(ev)
+            out.append({"event": ev, "severity": pr.get("severity", ""), "headline": str(pr.get("headline") or "")[:200],
+                        "ends": str(pr.get("ends") or pr.get("expires") or "")})
+        return sorted(out, key=lambda a: rank.get(a["severity"], 4))
+    return _cached(("nwsal", lat, lon), 300, go, short=(60, lambda v: v is None)) or []
+
+
+AQI_WORDS = [(50, "Good"), (100, "Moderate"), (150, "Unhealthy for sensitive groups"), (200, "Unhealthy"),
+             (300, "Very unhealthy"), (10 ** 6, "Hazardous")]
+
+
+def air_quality(lat, lon, ua):
+    """US Air Quality Index now, from Open-Meteo's free air quality service (CAMS model data; no key, nothing about
+    the visitor is sent, only the rounded map point). (number, words) or None. Kept 1 hour."""
+    lat, lon = round(lat, 1), round(lon, 1)
+    base = os.environ.get("OPENMETEO_AQ_URL", "https://air-quality-api.open-meteo.com/v1/air-quality")
+
+    def go():
+        try:
+            d = _json(base + "?" + urllib.parse.urlencode({"latitude": lat, "longitude": lon, "current": "us_aqi"}), ua, timeout=3)
+        except Exception:
+            return None
+        v = (d.get("current") or {}).get("us_aqi")
+        if v is None:
+            return None
+        v = round(v)
+        return v, next(w for top, w in AQI_WORDS if v <= top)
+    return _cached(("aqi", lat, lon), 3600, go, short=(300, lambda v: v is None))
 
 
 def nws_now(stations_url, ua):
@@ -487,6 +574,71 @@ def nws_now(stations_url, ua):
     return _cached(("nwsnow", stations_url), 600, go, short=(120, lambda v: v is None))
 
 
+_NOT_A_PHOTO = re.compile(r"map|locat|seal|flag|logo|coat[ _]of[ _]arms|wappen|emblem|banner|diagram|\.svg$|\.gif$", re.I)
+
+
+def town_photo(name, lat, lon, ua):
+    """A photo of the town for the weather card: the lead picture of the town's Wikipedia article, from
+    Wikimedia Commons, with its author and licence. Only when the article's own map point is within 25 km
+    (so "Middletown, PA" never shows another Middletown) and the picture isn't a map, seal or flag.
+    None when there's nothing suitable. Kept 30 days."""
+    name = " ".join((name or "").split())
+    if not name or name.lower().startswith(("zip ", "your location")):
+        return None
+    m = re.fullmatch(r"(.+?),\s*([A-Za-z]{2})", name)
+    if m and m.group(2).upper() == "DC":
+        name = "Washington, D.C."
+    elif m and m.group(2).upper() in _US_ABBR:
+        name = f"{m.group(1)}, {_US_ABBR[m.group(2).upper()]}"
+
+    def go():
+        wbase = os.environ.get("WIKI_SUMMARY_URL", "https://en.wikipedia.org/api/rest_v1/page/summary/")
+        try:
+            d = _json(wbase + urllib.parse.quote(name.replace(" ", "_")), ua, timeout=4)
+        except Exception:
+            return None
+        c = d.get("coordinates") or {}
+        if d.get("type") == "disambiguation" or "lat" not in c or "lon" not in c:
+            return None
+        dy, dx = (c["lat"] - lat) * 111.0, (c["lon"] - lon) * 111.0 * math.cos(math.radians(lat))
+        if math.hypot(dx, dy) > 25:
+            return None
+        src = (d.get("originalimage") or d.get("thumbnail") or {}).get("source", "")
+        file = urllib.parse.unquote(src.rsplit("/", 1)[-1]) if src else ""
+        if "/thumb/" in src:
+            file = urllib.parse.unquote(src.split("/thumb/", 1)[1].split("/")[2])
+        if not file or _NOT_A_PHOTO.search(file):
+            return None
+        cbase = os.environ.get("COMMONS_URL", "https://commons.wikimedia.org/w/api.php")
+        params = {"action": "query", "titles": "File:" + file, "prop": "imageinfo", "iiprop": "url|extmetadata",
+                  "iiurlwidth": 720, "format": "json", "formatversion": 2}
+        try:
+            pages = (_json(cbase + "?" + urllib.parse.urlencode(params), ua, timeout=4).get("query") or {}).get("pages") or []
+        except Exception:
+            return None
+        ii = ((pages[0].get("imageinfo") if pages else None) or [{}])[0]
+        md = ii.get("extmetadata") or {}
+        thumb, page = str(ii.get("thumburl") or ""), str(ii.get("descriptionurl") or "")
+        lic = _strip((md.get("LicenseShortName") or {}).get("value", ""))[:40]
+        if not thumb.startswith("https://") or not page.startswith("https://") or not lic:
+            return None
+        return {"thumb": thumb, "page": page, "license": lic, "title": d.get("title", name),
+                "artist": _strip((md.get("Artist") or {}).get("value", ""))[:60],
+                "article": ((d.get("content_urls") or {}).get("desktop") or {}).get("page", "")}
+    return _cached(("townpic", name.lower()), 30 * 86400, go, short=(3600, lambda v: v is None))
+
+
+_US_ABBR = {"AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado",
+            "CT": "Connecticut", "DE": "Delaware", "DC": "Washington, D.C.", "FL": "Florida", "GA": "Georgia", "HI": "Hawaii",
+            "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas", "KY": "Kentucky", "LA": "Louisiana",
+            "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan", "MN": "Minnesota", "MS": "Mississippi",
+            "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada", "NH": "New Hampshire", "NJ": "New Jersey",
+            "NM": "New Mexico", "NY": "New York", "NC": "North Carolina", "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma",
+            "OR": "Oregon", "PA": "Pennsylvania", "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota",
+            "TN": "Tennessee", "TX": "Texas", "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington",
+            "WV": "West Virginia", "WI": "Wisconsin", "WY": "Wyoming", "PR": "Puerto Rico"}
+
+
 _WMO = {0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Cloudy", 45: "Fog", 48: "Freezing fog", 51: "Light drizzle",
         53: "Drizzle", 55: "Heavy drizzle", 56: "Freezing drizzle", 57: "Freezing drizzle", 61: "Light rain", 63: "Rain",
         65: "Heavy rain", 66: "Freezing rain", 67: "Freezing rain", 71: "Light snow", 73: "Snow", 75: "Heavy snow",
@@ -500,21 +652,25 @@ def open_meteo(lat, lon, ua):
     base = os.environ.get("OPENMETEO_URL", "https://api.open-meteo.com/v1/forecast")
 
     def go():
-        params = {"latitude": lat, "longitude": lon, "current": "temperature_2m,weather_code,wind_speed_10m",
-                  "daily": "weather_code,temperature_2m_max,temperature_2m_min", "timezone": "auto", "forecast_days": 6}
+        params = {"latitude": lat, "longitude": lon, "current": "temperature_2m,weather_code,wind_speed_10m,is_day",
+                  "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+                  "timezone": "auto", "forecast_days": 7}
         d = _json(base + "?" + urllib.parse.urlencode(params), ua, timeout=5)
         cur, day = d.get("current") or {}, d.get("daily") or {}
+        pops = day.get("precipitation_probability_max") or []
         out = [{"name": "Now", "temp": round(cur.get("temperature_2m", 0)), "unit": "C",
-                "short": _WMO.get(cur.get("weather_code"), ""), "wind": f'{round(cur.get("wind_speed_10m", 0))} km/h', "day": True}]
-        for i, date in enumerate((day.get("time") or [])[1:6], start=1):
+                "short": _WMO.get(cur.get("weather_code"), ""), "wind": f'{round(cur.get("wind_speed_10m", 0))} km/h',
+                "day": cur.get("is_day", 1) != 0, "pop": pops[0] if pops else None}]
+        for i, date in enumerate((day.get("time") or [])[:7]):
             try:
-                name = dt.date.fromisoformat(date).strftime("%A")
+                name = "Today" if i == 0 else dt.date.fromisoformat(date).strftime("%A")
             except ValueError:
                 name = date
-            out.append({"name": name, "temp": f'{round(day["temperature_2m_max"][i])}/{round(day["temperature_2m_min"][i])}',
-                        "unit": "C", "short": _WMO.get(day["weather_code"][i], ""), "wind": "", "day": True})
+            hi, lo = round(day["temperature_2m_max"][i]), round(day["temperature_2m_min"][i])
+            out.append({"name": name, "temp": f"{hi}/{lo}", "hi": hi, "lo": lo, "unit": "C", "short": _WMO.get(day["weather_code"][i], ""),
+                        "wind": "", "day": True, "pop": pops[i] if i < len(pops) else None})
         return out
-    return _cached(("omfc", lat, lon), 1800, go)
+    return _cached(("omfc2", lat, lon), 1800, go)
 
 
 # --------------------------------------------------------------- books ----

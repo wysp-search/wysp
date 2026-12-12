@@ -29,6 +29,7 @@ This file is the web server itself (the request handler and main()). The rest li
   trees.py       the tree-planting counter
   pagekit.py     the page frame and small shared page pieces (date, logos, facts, tabs)
   toolcards.py   instant answers and tool cards (calculator, converters, time, translate...)
+  weathercard.py the weather card (icons drawn here, hours, days, alerts, town photo)
   answerbox.py   the quoted answer box and how-to answers
   results.py     the results pages for every tab, places, Discover feeds, late answers
   jobs.py        background jobs: homepage example checks, link check, nightly tests

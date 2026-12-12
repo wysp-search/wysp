@@ -152,3 +152,43 @@ class Weather(unittest.TestCase):
                           "KMDT/observations/latest": self.obs(5.0, 300),
                           "KCXY/observations/latest": OSError("down")}, 40.22)
         self.assertEqual(fc[0]["name"], "Tonight")     # no recent reading: the forecast, as before
+
+
+class WeatherCard(unittest.TestCase):
+    def test_icon_kinds(self):
+        import weathercard as wc
+        for words, kind in (("Sunny", "clear"), ("Mostly Clear", "mostlyclear"), ("Partly Cloudy", "partly"),
+                            ("Chance Snow Showers", "snow"), ("Slight Chance Thunderstorms", "thunder"), ("Rain And Snow", "sleet"),
+                            ("Patchy Fog", "fog"), ("Breezy", "wind"), ("Light Rain", "rain"), ("Overcast", "cloudy")):
+            self.assertEqual(wc.wx_kind(words), kind, words)
+        self.assertIn("wi-moon", wc.wx_svg("Clear", day=False))
+        self.assertNotIn("style=", wc.wx_svg("Thunderstorms"))     # the CSP forbids inline styles
+
+    def test_days_pair_highs_and_lows(self):
+        import weathercard as wc
+        p = [{"name": "Tonight", "temp": 19, "short": "Clear", "day": False, "pop": None},
+             {"name": "Saturday", "temp": 36, "short": "Sunny", "day": True, "pop": 0},
+             {"name": "Saturday Night", "temp": 22, "short": "Cloudy", "day": False, "pop": 30}]
+        d = wc.forecast_days(p)
+        self.assertEqual([(x["name"], x["hi"], x["lo"], x["pop"]) for x in d], [("Tonight", None, 19, None), ("Sat", 36, 22, 30)])
+
+    def test_card_without_extras(self):
+        import weathercard as wc
+        fc = [{"name": "Now", "temp": 30, "unit": "F", "short": "Clear", "wind": "Calm", "day": False},
+              {"name": "Tonight", "temp": 19, "unit": "F", "short": "Clear", "day": False, "pop": None, "detail": "Clear."}]
+        h = wc.card_html("Middletown, PA", fc, "Forecast.")
+        self.assertIn("wx-temp\">30<", h)
+        self.assertIn("Low 19°", h)
+        self.assertNotIn("wx-photo", h)
+        self.assertNotIn("wx-alert", h)
+
+    def test_town_photo_skips_maps_and_far_places(self):
+        answers._cache.clear()
+        summ = {"type": "standard", "title": "Middletown, Pennsylvania", "extract": "x", "coordinates": {"lat": 40.2, "lon": -76.73},
+                "originalimage": {"source": "https://upload.wikimedia.org/wikipedia/commons/1/12/Dauphin_County_Pennsylvania_Incorporated_Map.png"}}
+        with mock.patch.object(answers, "_json", return_value=summ):
+            self.assertIsNone(answers.town_photo("Middletown, PA", 40.2, -76.73, "t"))
+        answers._cache.clear()
+        far = dict(summ, coordinates={"lat": 41.5, "lon": -74.4}, originalimage={"source": "https://x/Main_St.jpg"})
+        with mock.patch.object(answers, "_json", return_value=far):
+            self.assertIsNone(answers.town_photo("Middletown, PA", 40.2, -76.73, "t"))

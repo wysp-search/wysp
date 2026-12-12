@@ -975,12 +975,13 @@ def results_html(q, results, removed, cfg, page_no, used, failed, safe, band, sc
     tools_note = f'<p class="muted">{e(_req.tools_note)}</p>' if getattr(_req, "tools_note", "") else ""
     src_t = ", ".join(SOURCE_LABELS.get(s, s) for s in used)
     band_t = f" · {e(BAND_LABELS[band])}" if school else ""
-    # Maps, weather and encyclopedia cards go in the side column on wide screens (above the results on phones).
+    # Maps and encyclopedia cards go in the side column on wide screens (above the results on phones).
     # Direct answers and how-to steps stay at the top of the results.
     side_cards = places_h
     # On phones a tool someone picked (calculator, timer, weather, world clock...) comes first, above the side panel.
     tool_first = bool(re.search(r'<aside class="answer (?:tool|trans|calc|conv|dict|wx|sc (?:time|element|sun))\b', answer_h))
-    m = re.search(r'<aside class="answer (?:wx|sc)\b.*?</aside>', answer_h, re.S)
+    # Weather stays at the top of the results as a full-width card; other place cards go to the side.
+    m = re.search(r'<aside class="answer sc\b.*?</aside>', answer_h, re.S)
     if m:
         side_cards += m.group(0)
         answer_h = answer_h.replace(m.group(0), "", 1)

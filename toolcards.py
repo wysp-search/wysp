@@ -1,6 +1,7 @@
 """Instant answers that appear above results: calculator, converters, currency, time, sunrise,
 seasons, dates, dictionary, translate, elements, countries, quotes and the other tool cards.
 """
+import concurrent.futures as cf
 import datetime as dt
 import json
 import re
@@ -21,6 +22,7 @@ import quick
 import skills
 import students
 import translate
+import weathercard
 from core import NotConfigured, TOOL_WORDS, UA, WYSP_VERSION, api_key, blocked_word, cached_call, e, optional_key
 from guard import _req
 from blend import osw
@@ -228,14 +230,51 @@ def instant_answer(q, prefs, qs, school, cfg, filt):
                 return (f'<aside class="answer wx"><p class="muted">The weather service for {e(g[2])} didn\'t answer this time.</p></aside>')
         if not fc:
             return ""
-        now, rest = fc[0], fc[1:6]
-        if now.get("station"):
-            credit = credit[:-1] + f', temperature now from weather station {e(now["station"])}.'
-        cells = "".join(f'<li><span class="wn">{e(p["name"])}</span><span class="wt">{e(p["temp"])}°{e(p["unit"])}</span><span class="ws">{e(p["short"])}</span></li>' for p in rest)
-        return (f'<aside class="answer wx"><h2 class="a-word">Weather near {e(g[2])}</h2>'
-                f'<p class="wx-now"><span class="a-big">{e(now["temp"])}°{e(now["unit"])}</span><span>{e(now["name"])}: {e(now["short"])}{('<br><span class="muted">Wind ' + e(now["wind"]) + '</span>') if now["wind"] else ""}</span></p>'
-                f'<ul class="wx-days">{cells}</ul><p class="muted small">{credit}</p>{guessed_note(g[2], school) if guessed else ""}</aside>')
+        return weather_card(g, fc, credit, school, guessed)
     return ""
+
+
+def weather_card(g, fc, credit, school, guessed):
+    """The weather card's extras (next hours, alerts, air quality, town photo) are asked for side by side and
+    each may take at most 2.5 s; any that don't answer are simply left off."""
+    lat, lon, name = g
+    us = fc[0].get("unit") == "F"
+    pt = answers.nws_point(lat, lon, UA) if us else {}
+    town = pt.get("town") or name
+    if town.lower().startswith(("zip ", "your location")) and not pt.get("town"):
+        town = name
+    jobs = {"aqi": (answers.air_quality, (lat, lon, UA)), "photo": (answers.town_photo, (town, lat, lon, UA)),
+            "tz": (zone_at, (lat, lon))}
+    if us:
+        jobs.update({"hourly": (answers.nws_hourly, (lat, lon, UA)), "alerts": (answers.nws_alerts, (lat, lon, UA))})
+    futs = {k: _wx_pool.submit(fn, *args) for k, (fn, args) in jobs.items()}
+    got = {}
+    deadline = time.time() + 2.5
+    for k, f in futs.items():
+        try:
+            got[k] = f.result(timeout=max(0.05, deadline - time.time()))
+        except Exception:
+            got[k] = None
+    tz = got.get("tz") or getattr(_req, "tz", None) or _zone(DEFAULT_TZ)
+    sun = weathercard.sun_for(lat, lon, tz)
+    now = fc[0]
+    if now.get("name") == "Now":
+        day = weathercard.is_daytime(sun, tz)
+        if day is not None:
+            fc = [dict(now, day=day)] + fc[1:]
+    hourly = got.get("hourly") or []
+    if hourly and hourly[0]["start"].tzinfo:
+        sun = sun and (sun[0].astimezone(hourly[0]["start"].tzinfo), sun[1].astimezone(hourly[0]["start"].tzinfo))
+    if fc[0].get("station"):
+        credit = credit[:-1] + f', temperature now from weather station {e(fc[0]["station"])}.'
+    if got.get("photo"):
+        credit += ' Town photo from <a href="https://commons.wikimedia.org" rel="noopener noreferrer">Wikimedia Commons</a>.'
+    label = town if not town.lower().startswith("your location") else "Your location"
+    return weathercard.card_html(label, fc, credit, hourly=hourly, alerts=got.get("alerts"), aqi=got.get("aqi"), sun=sun,
+                                 photo=got.get("photo"), note=guessed_note(town, school) if guessed else "")
+
+
+_wx_pool = cf.ThreadPoolExecutor(max_workers=8, thread_name_prefix="wx")
 
 
 def _now(tz=None):
