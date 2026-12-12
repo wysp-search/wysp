@@ -145,7 +145,10 @@
     window.dispatchEvent(new Event("resize"));
   }
   function saved() { try { var v = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(v) ? v : null; } catch (e) { return null; } }
-  if (saved()) apply(saved());
+  // The row snaps to its tools, so after moving them the browser keeps the tool it had snapped to (the old first
+  // one) in view, which left the row scrolled partway. A saved order always starts at the far left.
+  function toStart() { row.scrollLeft = 0; window.dispatchEvent(new Event("resize")); }
+  if (saved()) { apply(saved()); toStart(); requestAnimationFrame(toStart); }
   edit.hidden = false;
 
   var dragging = null;
@@ -182,7 +185,7 @@
   });
   bar.querySelector(".tool-reset").addEventListener("click", function () {
     try { localStorage.removeItem(KEY); } catch (e) {}
-    apply(deflt);
+    apply(deflt); toStart();
   });
   row.addEventListener("click", function (ev) {
     if (!wrap.classList.contains("editing")) return;
