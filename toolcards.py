@@ -234,15 +234,23 @@ def instant_answer(q, prefs, qs, school, cfg, filt):
     return ""
 
 
+def short_place(name):
+    """'Middletown, Dauphin County, Pennsylvania, United States' -> 'Middletown, Pennsylvania'."""
+    parts = [p.strip() for p in (name or "").split(",") if p.strip()]
+    while len(parts) > 1 and parts[-1].lower() in ("united states", "united states of america", "usa"):
+        parts.pop()
+    return ", ".join([parts[0], parts[-1]]) if len(parts) > 1 else (parts[0] if parts else "")
+
+
 def weather_card(g, fc, credit, school, guessed):
     """The weather card's extras (next hours, alerts, air quality, town photo) are asked for side by side and
     each may take at most 2.5 s; any that don't answer are simply left off."""
     lat, lon, name = g
     us = fc[0].get("unit") == "F"
     pt = answers.nws_point(lat, lon, UA) if us else {}
-    town = pt.get("town") or name
-    if town.lower().startswith(("zip ", "your location")) and not pt.get("town"):
-        town = name
+    town = short_place(name)
+    if name.lower().startswith(("zip ", "your location")) and pt.get("town"):
+        town = pt["town"]          # a ZIP code or exact location: the Weather Service's nearest town
     jobs = {"aqi": (answers.air_quality, (lat, lon, UA)), "photo": (answers.town_photo, (town, lat, lon, UA)),
             "tz": (zone_at, (lat, lon))}
     if us:

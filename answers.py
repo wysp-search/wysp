@@ -591,17 +591,22 @@ def town_photo(name, lat, lon, ua):
     elif m and m.group(2).upper() in _US_ABBR:
         name = f"{m.group(1)}, {_US_ABBR[m.group(2).upper()]}"
 
-    def go():
+    def article(title):
         wbase = os.environ.get("WIKI_SUMMARY_URL", "https://en.wikipedia.org/api/rest_v1/page/summary/")
         try:
-            d = _json(wbase + urllib.parse.quote(name.replace(" ", "_")), ua, timeout=4)
+            d = _json(wbase + urllib.parse.quote(title.replace(" ", "_")), ua, timeout=4)
         except Exception:
             return None
         c = d.get("coordinates") or {}
         if d.get("type") == "disambiguation" or "lat" not in c or "lon" not in c:
             return None
         dy, dx = (c["lat"] - lat) * 111.0, (c["lon"] - lon) * 111.0 * math.cos(math.radians(lat))
-        if math.hypot(dx, dy) > 25:
+        return d if math.hypot(dx, dy) <= 25 else None
+
+    def go():
+        # "Middletown, Pennsylvania" first; then just "London" for "London, United Kingdom" (the 25 km check keeps it honest)
+        d = article(name) or (article(name.split(",")[0]) if "," in name else None)
+        if not d:
             return None
         src = (d.get("originalimage") or d.get("thumbnail") or {}).get("source", "")
         file = urllib.parse.unquote(src.rsplit("/", 1)[-1]) if src else ""

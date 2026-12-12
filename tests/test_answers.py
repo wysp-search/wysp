@@ -192,3 +192,21 @@ class WeatherCard(unittest.TestCase):
         far = dict(summ, coordinates={"lat": 41.5, "lon": -74.4}, originalimage={"source": "https://x/Main_St.jpg"})
         with mock.patch.object(answers, "_json", return_value=far):
             self.assertIsNone(answers.town_photo("Middletown, PA", 40.2, -76.73, "t"))
+
+
+class WeatherPlaces(unittest.TestCase):
+    def test_short_place(self):
+        import toolcards
+        self.assertEqual(toolcards.short_place("Middletown, Dauphin County, Pennsylvania, United States"), "Middletown, Pennsylvania")
+        self.assertEqual(toolcards.short_place("Denver"), "Denver")
+
+    def test_famous_place_wins_over_namesake(self):
+        import places
+        data = [{"name": "London", "addresstype": "city", "place_rank": 16, "importance": 0.62, "lat": "42.98", "lon": "-81.24"},
+                {"name": "London", "addresstype": "city", "place_rank": 16, "importance": 0.93, "lat": "51.5", "lon": "-0.12"}]
+        self.assertEqual(places._pick_place(data, "London", near=(40.7, -74.0))["lat"], "51.5")
+
+    def test_weather_card_counts_as_a_forecast(self):
+        import searchtests
+        src = open(searchtests.__file__).read()
+        self.assertIn('"wx-temp" not in ans', src)

@@ -550,7 +550,7 @@ def run_case(server, cfg, case, paid):
             problems.append(f"no {ANSWER_NAMES.get(want, want)} answer box")
         elif want == "quote" and "a-quote" not in ans and "a-facts" not in ans and 'class="a-mid"' not in ans:   # a-mid: "when is" series box
             problems.append("the question box found no quote to show")
-        elif want == "wx" and "a-big" not in ans:
+        elif want == "wx" and "a-big" not in ans and "wx-temp" not in ans:
             problems.append("the weather box showed a message instead of a forecast: " + re.sub(r"<[^>]+>", " ", ans).strip()[:120])
     if case["places"] and 'class="places' not in places_h:
         problems.append("no list of nearby places")

@@ -278,6 +278,10 @@ def _pick_place(data, text, near=None):
         kind = str(d.get("addresstype") or d.get("type") or "").lower()
         name = str(d.get("name") or "").lower()
         s = -i * 0.5                               # keep the service's own order as a tiebreak
+        try:
+            s += float(d.get("importance") or 0) * 4   # "London" is the one in England, not the one in Ontario
+        except ValueError:
+            pass
         if kind in _TOWNISH:
             s += 4
         elif kind in _AREAISH or "township" in name or "county" in name:
