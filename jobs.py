@@ -74,8 +74,10 @@ def tryask_refresh():
         for school, pool in ((False, TRY_ASK), (True, TRY_ASK_KIDS)):
             for q in pool:
                 key = ("k:" if school else "") + q
-                if time.time() - st.get(key, {}).get("t", 0) < 86400 and st.get(key, {}).get("v") == WYSP_VERSION:
-                    continue          # checked today with this version (a new version checks again)
+                last = st.get(key, {})
+                if time.time() - last.get("t", 0) < (86400 if last.get("ok") is not False else 3 * 3600) and last.get("v") == WYSP_VERSION:
+                    continue          # checked today with this version (a new version checks again); a hidden one after 3 hours,
+                                      # in case a source was only slow or busy at the time
                 try:
                     ok, said = tryask_check(q.rstrip("?"), school)
                 except Exception as ex:

@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 import answerbox
+import core
 import answers
 import opensources
 
@@ -63,6 +64,45 @@ class Cookbook(unittest.TestCase):
     def test_appliance_words(self):
         self.assertEqual(answerbox._APPLIANCE.sub(" ", "slow cooker pot roast").split(), ["pot", "roast"])
         self.assertEqual(answerbox._APPLIANCE.sub(" ", "pot roast").split(), ["pot", "roast"])
+
+
+class WikiPages(unittest.TestCase):
+    def test_distance_reads_the_distance_article_too(self):
+        qa = answers.question("how far is the moon from earth?")
+        self.assertEqual(qa["kind"], "distance")
+        self.assertEqual(qa["lead"], "moon")
+        self.assertIn("distance", qa["search"])
+
+    def test_moon_quote_backed_by_lunar_distance(self):
+        moon = ("The Moon is the only natural satellite of Earth. It orbits Earth in an elliptical path, at a distance that varies "
+                "over the year, averaging around 378,000 kilometers (235,000 mi).")
+        ld = ("The instantaneous Earth-Moon distance is the distance from the center of Earth to the center of the Moon. On the other "
+              "hand, the time-averaged distance between the centers of Earth and the Moon is 385,000.6 km (239,228.3 mi).")
+        pages = lambda qa, lang, ua, n=3: [("Moon", moon), ("Lunar distance", ld)] if lang == "en" else []
+        with mock.patch.object(answers, "qa_pages", pages), mock.patch.object(answers, "wikidata_id", return_value=""):
+            box = answerbox.quoted_answer("how far is the moon from earth", [], "9-12", core.load_config(), True)
+        self.assertIn("a-quote", box)
+        self.assertIn("378,000", box)
+        self.assertIn("wiki/Lunar_distance", box)      # the second article backs the number
+
+    def test_article_that_did_not_load_is_not_kept_all_day(self):
+        calls = []
+
+        def text(base, title, ua):
+            calls.append(title)
+            if title == "Frog" and len(calls) <= 3:
+                raise TimeoutError
+            return (title, title + " text about toads.")
+        search = {"query": {"search": [{"title": "Frog"}, {"title": "The Frogs"}]}}
+        with mock.patch.object(answers, "_json", return_value=search), mock.patch.object(answers, "_wiki_text", side_effect=text):
+            first = answers.wiki_pages("frogs zz1", "en", "ua")
+            self.assertNotIn("Frog", [t for t, _ in first])
+            key = ("wqa3", "en", "frogs zz1", "")
+            self.assertLess(answers._cache[key][0] - __import__("time").time(), 700)   # kept minutes, not a day
+            answers._cache.pop(key)
+            again = answers.wiki_pages("frogs zz1", "en", "ua")
+            self.assertIn("Frog", [t for t, _ in again])
+            self.assertGreater(answers._cache[key][0] - __import__("time").time(), 80000)
 
 
 if __name__ == "__main__":

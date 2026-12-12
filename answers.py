@@ -27,13 +27,17 @@ TIMEOUT = 5
 _cache, _lock = {}, threading.Lock()
 
 
-def _cached(key, ttl, fn):
+def _cached(key, ttl, fn, short=None):
+    """fn's answer, kept for ttl seconds. With short=(seconds, test), an answer that test finds incomplete
+    (a page didn't load) is kept only that long, so one slow moment isn't remembered all day."""
     now = time.time()
     with _lock:
         hit = _cache.get(key)
         if hit and hit[0] > now:
             return hit[1]
     val = fn()
+    if short and short[1](val):
+        ttl = short[0]
     with _lock:
         if len(_cache) > 5000:
             for k in [k for k, v in _cache.items() if v[0] <= now] or list(_cache)[:1000]:
@@ -1105,8 +1109,10 @@ def question(q):
             words = _subject_words(f"{a} {b}")
             if not words or len(words) > 6:
                 return None
-            return {"q": s, "subject": f"{a} {b}", "cue": cue, "need": _NUM, "pids": [], "kind": kind, "search": a,
-                    "all": _subject_words(b), "all_or_title": _subject_words(a)}
+            # The subject's own article first, then Wikipedia's search for the distance itself ("Lunar distance"
+            # for the Moon), so a second, separately written article can back up the number.
+            return {"q": s, "subject": f"{a} {b}", "cue": cue, "need": _NUM, "pids": [], "kind": kind,
+                    "search": f"{a} {b} distance", "lead": a, "all": _subject_words(b), "all_or_title": _subject_words(a)}
         if kind == "year":
             subj = re.sub(r"(?i)^(?:the|a|an) ", "", g[0].strip())
             words = _subject_words(subj)
@@ -1378,6 +1384,8 @@ def scored_sentences(qa, text, title="", first_bonus=True):
             sc += max(0.0, 1.5 - i * 0.05)        # the article's opening usually states the main facts
         if re.match(r"(?i)(however|but|although|also|this|these|it|they|he|she|many|some|others|other)\b", s):
             sc -= 0.4
+        if re.match(r"(?i)(on the other hand|in contrast|by contrast|conversely|instead|therefore|thus|similarly|likewise|meanwhile)\b", s):
+            sc -= 1.5      # answers the sentence before it, so it reads oddly on its own ("On the other hand, the ... distance")
         found.append((s, sc))
     if not found and qa.get("cue2"):
         return scored_sentences({**qa, "cue": qa["cue2"], "cue2": ""}, text, title, first_bonus)
@@ -1505,23 +1513,32 @@ def wiki_pages(search, lang, ua, n=3, lead=""):
             res = _json(base + "?" + urllib.parse.urlencode(p), ua, timeout=4).get("query", {}).get("search", []) or []
         except Exception:
             res = []
+        else:
+            failed[0] = False
         titles += [r.get("title", "") for r in res if r.get("title") and not _SKIP_TITLE.search(r["title"])]
         out, seen = [], set()
         with cf.ThreadPoolExecutor(max_workers=3) as ex:
             got = list(ex.map(lambda t: _quiet_text(base, t, ua), titles[:n + 1 + bool(lead)]))
         for title, text in got:
+            if title is None:
+                failed[0] = True       # the article didn't load (slow or busy), which isn't the same as no article
+                continue
             if text and title not in seen and not _SKIP_TITLE.search(title):
                 seen.add(title)
                 out.append((title, text))
         return out[:n]
-    return _cached(("wqa3", lang, search.lower(), lead.lower()), 86400, go)
+    # A list missing an article that didn't load is kept 10 minutes, not a day, so one slow moment (such as right
+    # after an update, when the daily "Try asking" check runs) doesn't leave a question without its article all day.
+    failed = [True]
+    return _cached(("wqa3", lang, search.lower(), lead.lower()), 86400, go, short=(600, lambda _v: failed[0]))
 
 
 def _quiet_text(base, title, ua):
+    """(title, text); ("", "") when there's no such article; (None, "") when it didn't load."""
     try:
         return _wiki_text(base, title, ua)
     except Exception:
-        return ("", "")
+        return (None, "")
 
 
 
