@@ -98,5 +98,20 @@ class CrawlRest(unittest.TestCase):
                 learnindex.TESTS_REPORT = old
 
 
+
+class HotCold(unittest.TestCase):
+    def test_unit_letter_ends_sentence(self):
+        import answers as A
+        self.assertEqual(len(A.sentences("It has a temperature of about 4,100 K. The visible surface is hotter than that.")), 2)
+        self.assertEqual(len(A.sentences("It was written by J. K. Rowling in 1997 for young readers.")), 1)
+
+    def test_how_hot_skips_coolest_layer(self):
+        import answers as A
+        qa = A.question("how hot is the sun")
+        text = ("The coolest layer of the Sun is a temperature minimum region extending to about 500 km above the photosphere, "
+                "and has a temperature of about 4,100 K. The visible surface of the Sun, the photosphere, has a temperature of about 5,772 K (5,499 °C).")
+        self.assertIn("5,772", A.best_sentence(qa, text, "Sun")[0])
+
+
 if __name__ == "__main__":
     unittest.main()

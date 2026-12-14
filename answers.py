@@ -1487,8 +1487,8 @@ def sentences(text):
         parts, buf = _SENT_SPLIT.split(para), ""
         for p in parts:
             buf = f"{buf} {p}".strip() if buf else p
-            if _ABBR.search(buf) or re.search(r"\b[A-Z]\.$", buf):
-                continue       # "Mt. Everest", "J. K. Rowling": not the end of a sentence
+            if _ABBR.search(buf) or (re.search(r"\b[A-Z]\.$", buf) and not re.search(r"\d\s?[KCF]\.$", buf)):
+                continue       # "Mt. Everest", "J. K. Rowling": not the end of a sentence ("about 4,100 K." is)
             out.append(buf)
             buf = ""
         if buf:
@@ -1522,6 +1522,8 @@ def _part_of(subject, low):
     return bool(uses) and all(m.group(1) for m in uses)
 
 
+_NOT_HOT = re.compile(r"(?i)\b(?:coolest|cooler|coldest|colder|minimum|lowest)\b")
+_NOT_COLD = re.compile(r"(?i)\b(?:hottest|hotter|warmest|warmer|maximum|highest)\b")
 _QUANTITY = re.compile(r"\d[\d,.]*\s*(?:\(|\[)?\s*(?:m|km|cm|mm|ft|feet|foot|metres?|meters?|miles?|mi|kilometres?|kilometers?|"
                        r"inches|in|kg|g|lb|lbs|pounds?|tons?|tonnes?|kilograms?|grams?|ounces?|oz|yards?|yd)\b", re.I)
 
@@ -1601,6 +1603,12 @@ def scored_sentences(qa, text, title="", first_bonus=True):
             sc -= 1.5      # "Everest base camp is at 5,364 m" measures a place near the subject, not the subject
         if qa.get("kind") in ("measure", "measure_of", "weigh") and _QUANTITY.search(s):
             sc += 1.5      # a number with a unit is the answer itself; "a climb of the entire height ... in 1990" isn't
+        if qa.get("kind") in ("measure", "measure_of") and qa["cue"] in (_MEASURE["hot"][0], _MEASURE["cold"][0]):
+            # "how hot is the sun" quoted "The coolest layer of the Sun is a temperature minimum region ... 4,100 K":
+            # the opposite extreme of one part isn't how hot the thing is (and the other way round for "how cold").
+            other = _NOT_HOT if qa["cue"] == _MEASURE["hot"][0] else _NOT_COLD
+            if other.search(s):
+                sc -= 2.5
         if qa.get("kind") not in ("meaning", "acronym") and _ETYMOLOGY.search(s):
             sc -= 2.5      # where a name comes from ("from Ancient Greek ... 'crimson-feathered'") isn't the answer
         if qa.get("kind") == "eat" and _DIET.search(s):
