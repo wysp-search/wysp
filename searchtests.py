@@ -676,8 +676,20 @@ def failed_cases():
     """The searches that failed in the last report, so they can be checked again with Brave on."""
     refresh_cases()
     rep = last_report() or {}
-    bad = {_key(r) for r in rep.get("rows", []) if not r.get("ok")}
-    return [i for i, c in enumerate(CASES) if _key(c) in bad]
+    bad = {_key(r) for r in rep.get("rows", []) if not r.get("ok") and not r.get("skipped")}
+    skip = {_key(r) for r in rep.get("rows", []) if r.get("skipped")}
+    # Real failures first, then the searches skipped because the free web index didn't answer.
+    return [i for i, c in enumerate(CASES) if _key(c) in bad] + [i for i, c in enumerate(CASES) if _key(c) in skip and _key(c) not in bad]
+
+
+def recheck_counts():
+    """(real failures, skipped) among the last report's searches that still exist, for the admin re-check button."""
+    refresh_cases()
+    rep = last_report() or {}
+    have = {_key(c) for c in CASES}
+    bad = {_key(r) for r in rep.get("rows", []) if not r.get("ok") and not r.get("skipped")} & have
+    skip = {_key(r) for r in rep.get("rows", []) if r.get("skipped")} & have
+    return len(bad), len(skip - bad)
 
 
 def pick(full, mode=""):

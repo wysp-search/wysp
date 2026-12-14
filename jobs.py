@@ -129,7 +129,7 @@ def linkcheck_loop():
 
 
 def linkcheck_admin():
-    bad, st = linkcheck.problems(HERE / "data")
+    bad, st = linkcheck.problems(HERE / "data", current={u for u, _ in own_link_lists()})
     when = time.strftime("%Y-%m-%d", time.gmtime(st["last_full"])) if st.get("last_full") else "not yet"
     n = len(st.get("rows", {}))
     head = (f'<h4 id="links">Our own link lists</h4><p class="muted">Once a month Wysp visits every address we picked by hand '

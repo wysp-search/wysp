@@ -10,7 +10,7 @@ import re
 import threading
 import time
 
-from core import DEFAULT_CONFIG, SOURCE_LABELS, cap_for, read_usage
+from core import DEFAULT_CONFIG, SOURCE_LABELS, cap_for, paced_cap, read_usage
 
 
 # ------------------------------------------------- bot protection ----
@@ -77,7 +77,7 @@ def usage_html(cfg):
     def cell(used, cap):
         return f"{used:,} of {cap:,}" if cap else f"{used:,}"
     rows = "".join(f"<tr><td>{SOURCE_LABELS.get(src, src.title())}</td>"
-                   f"<td>{cell(u.get(day, {}).get(src, 0), cap_for(cfg, 'daily_caps', src))}</td>"
+                   f"<td>{cell(u.get(day, {}).get(src, 0), paced_cap(cfg, src, u))}</td>"
                    f"<td>{cell(u.get(month, {}).get(src, 0), cap_for(cfg, 'monthly_caps', src))}</td></tr>"
                    for src in ("brave", "mojeek", "youtube") if src != "youtube" or cfg.get("youtube_api"))
     hb = held_back
@@ -94,7 +94,7 @@ def usage_html(cfg):
 {hb.get('nojs', 0):,} from browsers that never ran the page script (after their first {NOJS_FREE_PAID} a day, or once half of today's Brave cap was used),
 and {hb.get('smart', 0):,} that didn't need them (a built-in tool answered, or the free sources already found a full page of good results).</p>
 <div class="caps">{cap_boxes}</div>
-<p class="muted">Set each cap to match your plan with that service (Brave's monthly plan count, divided by about 31, makes a safe daily cap). 0 means no cap. Wysp stops asking a paid source once a cap is reached and uses the free sources instead. The per-visitor limit is <code>paid_per_visitor</code> in <code>/opt/wysp/config.json</code>.</p></fieldset>"""
+<p class="muted">Set each cap to match your plan with that service (Brave's monthly plan count, divided by about 31, makes a safe daily cap). 0 means no cap. Wysp stops asking a paid source once a cap is reached and uses the free sources instead. Today's cap is the daily cap, or less when needed so the rest of the monthly cap lasts until the month ends. The per-visitor limit is <code>paid_per_visitor</code> in <code>/opt/wysp/config.json</code>.</p></fieldset>"""
 
 
 NOJS_FREE_PAID = 3       # paid searches a day for browsers that don't run scripts, before the guard applies
@@ -109,7 +109,7 @@ def paid_used_today(vid):
 
 def paid_budget_half_spent(cfg):
     """True once more than half of today's Brave cap is used."""
-    cap = cap_for(cfg, "daily_caps", "brave")
+    cap = paced_cap(cfg, "brave")
     return bool(cap) and read_usage().get(dt.date.today().isoformat(), {}).get("brave", 0) > cap / 2
 
 

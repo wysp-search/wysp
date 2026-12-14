@@ -25,6 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
+from pathlib import Path
 
 SECRET = (os.environ.get("IMG_SECRET") or os.urandom(32).hex()).encode()
 TIMEOUT = 2.5
@@ -564,22 +565,62 @@ def rested(name, fn, *a, **kw):
     return out
 
 
-_loc_strikes = [0]      # refusals in a row; each one doubles the rest (65 min, 2 h, 4 h, at most about 9 h)
+_loc_strikes = [0]      # refusals in a row: rests of 65 min, 2 h, 4 h, then once a day
 _loc_why = [""]
+_loc_since = [0.0]      # when the current run of refusals began
+LOC_STATE = Path(__file__).resolve().parent / "data" / "loc_rest.json"
+
+
+def _loc_minutes(strikes):
+    """Minutes to rest after this many refusals in a row. From the 4th on, loc.gov has clearly blocked this
+    server's address, so Wysp tries just once a day instead of every few hours."""
+    return 65 * 2 ** (strikes - 1) if strikes <= 3 else 24 * 60
+
+
+def _loc_until_text(ts):
+    try:
+        from zoneinfo import ZoneInfo
+        import datetime as _dt
+        return _dt.datetime.fromtimestamp(ts, ZoneInfo("America/New_York")).strftime("%b %-d, %-I:%M %p Eastern")
+    except Exception:
+        return time.strftime("%b %d, %H:%M UTC", time.gmtime(ts))
+
+
+def _loc_save():
+    try:
+        LOC_STATE.parent.mkdir(parents=True, exist_ok=True)
+        LOC_STATE.write_text(json.dumps({"strikes": _loc_strikes[0], "pause": _loc_pause[0], "since": _loc_since[0], "why": _loc_why[0]}))
+    except OSError:
+        pass
+
+
+def _loc_load():
+    """A restart (each update) used to forget the refusals, so a blocked server went back to trying every hour."""
+    try:
+        st = json.loads(LOC_STATE.read_text())
+        _loc_strikes[0], _loc_pause[0] = int(st.get("strikes", 0)), float(st.get("pause", 0))
+        _loc_since[0], _loc_why[0] = float(st.get("since", 0)), str(st.get("why", ""))
+    except (OSError, ValueError, TypeError):
+        pass
+
+
+_loc_load()
 
 
 def _loc_rest(why):
     with _loc_lock:
+        if not _loc_strikes[0]:
+            _loc_since[0] = time.time()
         _loc_strikes[0] += 1
-        minutes = 65 * 2 ** min(_loc_strikes[0] - 1, 3)
+        minutes = _loc_minutes(_loc_strikes[0])
         _loc_pause[0] = time.time() + minutes * 60
-        try:
-            from zoneinfo import ZoneInfo
-            import datetime as _dt
-            until = _dt.datetime.fromtimestamp(_loc_pause[0], ZoneInfo("America/New_York")).strftime("%-I:%M %p Eastern")
-        except Exception:
-            until = time.strftime("%H:%M UTC", time.gmtime(_loc_pause[0]))
-        _loc_why[0] = f"resting until {until} after {why}"
+        until = _loc_until_text(_loc_pause[0])
+        if _loc_strikes[0] > 3 and "403" in why:
+            _loc_why[0] = (f"blocked (HTTP 403): loc.gov has refused this server {_loc_strikes[0]} times in a row since "
+                           f"{_loc_until_text(_loc_since[0])}, so Wysp now tries once a day. Next try {until}")
+        else:
+            _loc_why[0] = f"resting until {until} after {why} (refusal {_loc_strikes[0]} in a row)"
+        _loc_save()
     print(f"loc: {why}, pausing Library of Congress for {minutes} minutes (refusal {_loc_strikes[0]} in a row)", file=sys.stderr, flush=True)
 
 
@@ -617,7 +658,9 @@ def loc_json(url, ua):
         err = RuntimeError(f"answered with a web page, not data" + (f': "{title}"' if title else ""))
         raise err
     with _loc_lock:
-        _loc_strikes[0] = 0
+        if _loc_strikes[0]:
+            _loc_strikes[0], _loc_why[0] = 0, ""
+            _loc_save()
     return json.loads(body)
 
 

@@ -894,19 +894,28 @@ def _feed(url, name, ua):
     return _cached(("feed", url), 900, go)
 
 
+NEWS_WAIT = 2.5
+
+
 def news(q, feeds, ua):
     """Recent stories from the configured feeds that mention the words searched for."""
     words = [w for w in re.findall(r"[a-z0-9']+", q.lower()) if w not in ("news", "the", "a", "an", "of", "in", "on", "and", "latest",
              "today", "todays", "headlines", "breaking", "update", "updates", "score", "scores")]
     items, failed = [], []
     # About 30 feeds now, so they're read side by side (each is cached 15 minutes).
-    with cf.ThreadPoolExecutor(max_workers=12) as ex:
-        futs = [(f, ex.submit(_feed, f["url"], f["name"], ua)) for f in feeds]
-        for f, fut in futs:
-            try:
-                items += fut.result()
-            except Exception:
-                failed.append(f["name"])
+    # The page waits at most NEWS_WAIT seconds for the feeds; a slower feed keeps loading in the background and
+    # is cached for the next search, so one slow newsroom never holds up the News tab.
+    ex = cf.ThreadPoolExecutor(max_workers=12)
+    futs = [(f, ex.submit(_feed, f["url"], f["name"], ua)) for f in feeds]
+    ex.shutdown(wait=False)
+    cf.wait([fut for _, fut in futs], timeout=NEWS_WAIT)
+    for f, fut in futs:
+        if not fut.done():
+            continue              # still loading: not a failure, it will be cached for next time
+        try:
+            items += fut.result()
+        except Exception:
+            failed.append(f["name"])
     seen, out = set(), []
     for it in items:
         text = (it["title"] + " " + it["desc"]).lower()

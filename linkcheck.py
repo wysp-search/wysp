@@ -125,11 +125,17 @@ def due(data_dir):
     return ("recheck", again) if again else (None, None)
 
 
-def problems(data_dir):
-    """Confirmed problems (failed twice in a row, a day or more apart), worst first."""
+UNSURE_CODES = {400, 401, 403, 405, 417, 429, 503, "timed out", "TimeoutError"}
+
+
+def problems(data_dir, current=None):
+    """Confirmed problems (failed twice in a row, a day or more apart), worst first. current: the addresses on
+    our lists now; results for addresses we've since replaced aren't shown. Refusals and timeouts saved by an
+    older check (before they counted as "unsure": a bot check says nothing about the page) aren't shown either."""
     st = read_state(data_dir)
     order = {"gone": 0, "down": 1, "moved": 2}
-    rows = [(u, r) for u, r in st.get("rows", {}).items() if r.get("fails", 0) >= 2]
+    rows = [(u, r) for u, r in st.get("rows", {}).items() if r.get("fails", 0) >= 2
+            and (current is None or u in current) and not (r.get("status") == "down" and r.get("code") in UNSURE_CODES)]
     return sorted(rows, key=lambda ur: (order.get(ur[1]["status"], 9), ur[0])), st
 
 

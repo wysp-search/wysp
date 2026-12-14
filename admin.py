@@ -76,7 +76,12 @@ def learning_admin_html(cfg):
     try:
         L = learnindex.learning_summary()
     except Exception:
-        L = {"found": [], "gaps": [], "weak": [], "due_week": 0, "fast": 0}
+        L = {"found": [], "gaps": [], "weak": [], "due_week": 0, "fast": 0, "resting": []}
+    resting = L.get("resting") or []
+    rest_p = ('<p class="muted"><b>Resting.</b> These sites refused WyspBot (they block robots), so it leaves them alone for a while '
+              'and then tries again; they stay on the list, and their pages still come in from Common Crawl: '
+              + "; ".join(f'{e(h)} (HTTP {e(str(r.get("code", "")))}, until {time.strftime("%b %-d", time.localtime(r["until"]))})' for h, r in resting)
+              + '.</p>') if resting else ""
     found = L["found"]
     f_rows = "".join(f'<tr><td>{e(urllib.parse.urlsplit(r["start"]).netloc)}</td><td>{e(r.get("why", ""))}</td><td>{e(r.get("added", ""))}</td></tr>'
                      for r in found[::-1][:15])
@@ -92,6 +97,7 @@ def learning_admin_html(cfg):
 <label><input type="checkbox" name="auto_tests"{" checked" if cfg.get("auto_tests", True) else ""}> Run all search tests by itself every night (about midnight Eastern) and after each update, with the free sources only, and show what newly broke or got fixed.</label>
 <label><input type="checkbox" name="follow_links"{" checked" if cfg.get("follow_links", True) else ""}> Follow trusted links: also crawl sites that at least {learnindex.FOLLOW_MIN_LINKERS} of our trusted sites (or Wikipedia's editors) link to, up to {learnindex.FOUND_CAP} pages each and {learnindex.FOUND_PER_NIGHT} new sites a night. Only non-commercial addresses (.gov, .edu, .org and the like) are picked on their own.</label>
 <p class="muted">Sites found so far: {len(found)} of at most {learnindex.FOUND_MAX}.</p>{f_tbl}
+{rest_p}
 <label>Never crawl these sites, one per line (also removes them from the found list){f'<textarea name="crawl_never" rows="3">{never}</textarea>'}</label>
 <p class="muted"><b>Weak spots.</b> Searches that failed in the last test run, a visitor reported, or you saved as a test become gaps. Each night WyspBot reads the Wikipedia articles on up to {learnindex.GAPS_PER_NIGHT} of them and visits the outside pages those articles cite. A saved test that names a site puts that site on the found list. {("Weakest kinds in the last test run: " + w + ".") if w else ""}</p>{g_tbl}
 <p class="muted"><b>Smart refresh.</b> News and blog pages are checked again within days and pages that keep changing come back sooner, while reference pages that never change wait up to 90 days. Pages due in the next 7 days: {L["due_week"]:,}. Pages checked every 3 days or more often: {L["fast"]:,}.</p>
@@ -247,8 +253,15 @@ def speed_admin_html():
         return ('<div class="tablebox"><table><thead><tr><th>Source</th><th>Calls</th><th>From the cache</th><th>Typical time</th>'
                 f'<th>Slowest tenth</th><th>Page stopped waiting</th><th>Errors</th><th>Why</th></tr></thead><tbody>{body}</tbody></table></div>')
     loc = media.loc_status()
-    loc_h = (f'<p class="note warn"><b>Library of Congress:</b> {e(loc)}. loc.gov allows 20 requests a minute, fewer when it\'s busy, '
-             f'and blocks an address for an hour if that\'s passed, so Wysp waits instead of adding to the block (longer each time it\'s refused in a row).</p>' if loc else "")
+    if loc.startswith("blocked"):
+        loc_h = (f'<p class="note warn"><b>Library of Congress:</b> {e(loc)}. Searches go on without it in the meantime. '
+                 f'If it stays blocked for weeks, you could untick it under Search sources, or ask loc.gov to lift the block.</p>')
+    elif loc:
+        loc_h = (f'<p class="note warn"><b>Library of Congress:</b> {e(loc)}. loc.gov allows 20 requests a minute, fewer when it\'s busy, '
+                 f'and blocks an address for an hour if that\'s passed, so Wysp waits instead of adding to the block (longer each time it\'s refused in a row, '
+                 f'and once a day after the fourth refusal).</p>')
+    else:
+        loc_h = ""
     return f"""<h3 id="speed">Source speed</h3>
 <p class="muted">How long each source took to answer, slowest first. Each source gets {TIMEOUT + 0.5:g} seconds; after that the page goes on without it, and its answer, when it comes, is kept for the next person who searches the same words. "Typical time" is the median, so half the calls were quicker. Only timings are kept here, never search words. Brave is never cached, because its terms don't allow it.</p>
 <p class="muted">"Errors" are real failures, with the last reason in the "Why" column. "Skipped while resting" isn't a new error: after a source says it's too busy, Wysp leaves it alone for a while instead of making things worse. Errors from Brave, Mojeek or a keyed source that say "429" usually mean a daily or monthly allowance is used up.</p>
@@ -282,12 +295,18 @@ def search_tests_html():
     import searchtests
     busy, prog = searchtests.running()
     rep = searchtests.last_report()
-    n_failed = 0 if busy else len(searchtests.failed_cases())
+    n_failed, n_skipped = (0, 0) if busy else searchtests.recheck_counts()
+    if n_failed:
+        recheck_label = f"Re-check the {min(n_failed + n_skipped, searchtests.QUICK_N)} failures" + (" and skipped searches" if n_skipped else "") + " with Brave"
+    else:
+        recheck_label = f"Check the {min(n_skipped, searchtests.QUICK_N)} skipped searches with Brave"
     if busy:
         status = f'<p class="notice">Tests are running: {prog["done"]} of {prog["of"]} done. Reload this page to see progress.</p>'
     elif rep:
         status = (f'<p>Last run {e(rep["when"])} (version {e(rep["version"])}, {e(rep["mode"])}): '
-                  f'<b>{rep["passed"]} of {rep["total"]} passed</b> in {rep["seconds"]} seconds.</p>')
+                  f'<b>{rep["passed"]} of {rep["total"]} passed</b> in {rep["seconds"]} seconds.'
+                  + (f' {rep["skipped"]} more were skipped because the free web index didn\'t answer (they need ordinary web pages).' if rep.get("skipped") else "")
+                  + '</p>')
         ch = rep.get("changes")
         if ch:
             lst = lambda xs: e("; ".join(xs[:30]) + (" …" if len(xs) > 30 else ""))
@@ -314,9 +333,9 @@ def search_tests_html():
 <p class="muted">{e(town_db)}</p>
 <p class="muted">{len(searchtests.refresh_cases())} typical searches (homework, weather, near me, definitions, maths, people, how-to, news, site names, kid phrasing and the school addresses), each checked for the right answer box, a sensible site near the top and nothing off topic. A quick run uses up to {searchtests.QUICK_N} of today's 60 Brave searches and takes the next {searchtests.QUICK_N} each time. A full run checks all of them with the free sources only.</p>
 {status}
-<form method="post" action="/admin/tests"><button name="mode" value="quick"{" disabled" if busy else ""}>Run {searchtests.QUICK_N} search tests</button> <button name="mode" value="all"{" disabled" if busy else ""}>Run all {len(searchtests.CASES)} (free sources)</button> <button name="mode" value="all_mojeek"{" disabled" if busy else ""}>Run all, with up to {searchtests.MOJEEK_BUDGET} Mojeek checks</button>{f' <button name="mode" value="failed"{" disabled" if busy else ""}>Re-check the {min(n_failed, searchtests.QUICK_N)} failures with Brave</button>' if n_failed else ""}</form>
+<form method="post" action="/admin/tests"><button name="mode" value="quick"{" disabled" if busy else ""}>Run {searchtests.QUICK_N} search tests</button> <button name="mode" value="all"{" disabled" if busy else ""}>Run all {len(searchtests.CASES)} (free sources)</button> <button name="mode" value="all_mojeek"{" disabled" if busy else ""}>Run all, with up to {searchtests.MOJEEK_BUDGET} Mojeek checks</button>{f' <button name="mode" value="failed"{" disabled" if busy else ""}>{e(recheck_label)}</button>' if n_failed or n_skipped else ""}</form>
 <p class="muted">“With up to {searchtests.MOJEEK_BUDGET} Mojeek checks” is the full free run, but a search that fails only because the free sources had no ordinary web pages is checked once more with Mojeek (never Brave), at most {searchtests.MOJEEK_BUDGET} times a run.</p>
-<p class="muted">The re-check button runs only the searches that failed last time, with Brave and Mojeek on, so no Brave searches are spent on ones that already pass. It uses at most {searchtests.QUICK_N}.</p>
+<p class="muted">The re-check button runs only the searches that failed or were skipped last time, with Brave and Mojeek on, so no Brave searches are spent on ones that already pass. It uses at most {searchtests.QUICK_N}.</p>
 {fails}
 {custom_tests_admin(busy)}
 {tryask_admin()}

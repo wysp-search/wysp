@@ -27,7 +27,7 @@ CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", HERE / "config.json"))
 REPORTS_PATH = Path(os.environ.get("REPORTS_PATH", HERE / "reports.jsonl"))
 SCHOOL_INDEX_PATH = HERE / "school_index.json"
 STATIC = HERE / "static"
-WYSP_VERSION = "2026-12-11zu"
+WYSP_VERSION = "2026-12-14a"
 students.VERSION = WYSP_VERSION
 skills.VERSION = WYSP_VERSION
 todaypage.VERSION = WYSP_VERSION
@@ -418,6 +418,23 @@ def cap_for(cfg, kind, source):
     return int(caps.get(source, 0) or 0)
 
 
+def paced_cap(cfg, source, usage=None, today=None):
+    """Today's cap for a paid source. The daily cap set in admin, but never more than an even share of what's
+    left of the monthly cap over the days left in the month (today included), so a busy first half of the month
+    can't use up the plan before it ends (Mojeek was on pace to pass 2,000 a month with a 120-a-day cap)."""
+    cap_d, cap_m = cap_for(cfg, "daily_caps", source), cap_for(cfg, "monthly_caps", source)
+    if not cap_m:
+        return cap_d
+    today = today or dt.date.today()
+    usage = read_usage() if usage is None else usage
+    used_m = usage.get(today.strftime("%Y-%m"), {}).get(source, 0)
+    used_d = usage.get(today.isoformat(), {}).get(source, 0)
+    nxt = (today.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    days_left = (nxt - today).days
+    share = max(0, -(-(cap_m - (used_m - used_d)) // days_left))      # rounded up
+    return min(cap_d, share) if cap_d else share
+
+
 def read_usage():
     try:
         return json.loads(USAGE_PATH.read_text())
@@ -432,7 +449,7 @@ def spend(source, cfg):
         usage = read_usage()
         used_d = usage.get(day, {}).get(source, 0)
         used_m = usage.get(month, {}).get(source, 0)
-        cap_d, cap_m = cap_for(cfg, "daily_caps", source), cap_for(cfg, "monthly_caps", source)
+        cap_d, cap_m = paced_cap(cfg, source, usage), cap_for(cfg, "monthly_caps", source)
         if cap_m and used_m >= cap_m:
             raise NotConfigured(f"{source} monthly cap reached")
         if cap_d and used_d >= cap_d:

@@ -670,7 +670,7 @@ _gd_state = {"thread": None, "pause_until": 0.0, "refusals": 0}
 def _gdelt_fetch(q, ua):
     base = env("GDELT_URL", "https://api.gdeltproject.org/api/v2/doc/doc")
     data = _json(base + "?" + _q({"query": f"{q} sourcelang:english", "mode": "artlist", "format": "json", "maxrecords": 20,
-                                  "timespan": "3months", "sort": "hybridrel"}), ua, timeout=25)
+                                  "timespan": "3months", "sort": "hybridrel"}), ua, timeout=12)
     out = []
     for a in data.get("articles") or []:
         url, title = str(a.get("url") or ""), strip(a.get("title") or "")
@@ -684,6 +684,11 @@ def _gdelt_fetch(q, ua):
         out.append({"title": title[:200], "url": url, "desc": "", "source": strip(a.get("domain") or "GDELT")[:60] + " · via GDELT",
                     "when": when, "image": img if img.startswith("https://") else ""})
     return out
+
+
+def gdelt_pause(refusals):
+    """Seconds to leave GDELT alone after this many refusals in a row."""
+    return min(6 * 3600, 300 * 2 ** max(0, refusals - 1))
 
 
 def _gdelt_worker(ua, record):
@@ -709,9 +714,11 @@ def _gdelt_worker(ua, record):
                 code = getattr(ex, "code", None)
                 if record:
                     record(ex, time.time() - last)
-                if code == 429:
+                if code in (403, 429) or isinstance(ex, ValueError):      # GDELT sometimes says "slow down" as plain text
+                    # A 1-minute pause was too short (most calls were still refused): rest 5 minutes after a
+                    # refusal, doubling up to 6 hours while it keeps refusing.
                     _gd_state["refusals"] += 1
-                    _gd_state["pause_until"] = time.time() + min(3600, 60 * 2 ** (_gd_state["refusals"] - 1))
+                    _gd_state["pause_until"] = time.time() + gdelt_pause(_gd_state["refusals"])
                     continue          # try the same search again after the pause
             if ok:
                 _gd_state["refusals"] = 0

@@ -535,6 +535,8 @@ class Site:
         self.seen = set()
         self.ready = False
         self.found = False           # a site our trusted sites link to, not one from crawl_seeds.txt
+        self.ok = 0                  # pages that came back fine tonight
+        self.refused = 0             # pages refused (401/403/405/417/429) before any came back fine
 
     def allowed(self, url):
         s = urllib.parse.urlsplit(url)
@@ -612,6 +614,49 @@ def _visit(url):
         return 599, None
 
 
+# A site that refuses WyspBot outright (some answer 405 to every robot) stays on the
+# seed list but rests: after REFUSE_LIMIT refusals in a row with nothing let through, WyspBot leaves it for
+# REFUSE_DAYS, then tries again (twice as long each time it's still refused, up to 90 days). Common Crawl's copy
+# of the site is still read, since that never visits the site itself.
+REFUSE_LIMIT = 5
+REFUSE_DAYS = 14
+REFUSED_CODES = (401, 403, 405, 417, 429)
+RESTING_PATH = Path(os.environ.get("LEARN_RESTING", HERE / "data" / "crawl_resting.json"))
+
+
+def read_resting():
+    """{host: {"until": time, "times": n, "code": last code}}"""
+    try:
+        d = json.loads(RESTING_PATH.read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def rest_site(host, code, now=None):
+    now = now or time.time()
+    st = read_resting()
+    times = int((st.get(host) or {}).get("times", 0)) + 1
+    st[host] = {"until": now + min(90, REFUSE_DAYS * 2 ** (times - 1)) * 86400, "times": times, "code": code}
+    try:
+        RESTING_PATH.parent.mkdir(parents=True, exist_ok=True)
+        RESTING_PATH.write_text(json.dumps(st, indent=1))
+    except OSError:
+        pass
+    return st[host]
+
+
+def site_answered(host):
+    """A resting site let WyspBot in again: forget its rest."""
+    st = read_resting()
+    if host in st:
+        st.pop(host)
+        try:
+            RESTING_PATH.write_text(json.dumps(st, indent=1))
+        except OSError:
+            pass
+
+
 def crawl(hours=None, max_new=60000, log=print, cc_pages=None):
     hours = float(hours or setting("crawl_hours", DEFAULT_HOURS))
     cc_pages = int(setting("cc_pages", DEFAULT_CC_PAGES) if cc_pages is None else cc_pages)
@@ -622,6 +667,11 @@ def crawl(hours=None, max_new=60000, log=print, cc_pages=None):
     seeds_stop = stop_at - (hours * 3600 / 4 if cc_pages > 0 else 0)
     seeds = read_seeds()
     sites = [Site(u, cap) for u, cap in seeds]
+    resting = {h: r for h, r in read_resting().items() if r.get("until", 0) > time.time()}
+    if resting:
+        log("WyspBot: resting sites that refused it: " + ", ".join(
+            f"{h} (until {time.strftime('%Y-%m-%d', time.localtime(r['until']))})" for h, r in sorted(resting.items())))
+        sites = [s for s in sites if s.host not in resting]
     # Gaps first (searches the tests and your reports found weak): their pages join tonight's list.
     try:
         fill_gaps(log)
@@ -641,7 +691,7 @@ def crawl(hours=None, max_new=60000, log=print, cc_pages=None):
         seed_hosts = {s.host for s in sites}
         for u, cap in read_found():
             f = Site(u, cap)
-            if f.host not in seed_hosts:
+            if f.host not in seed_hosts and f.host not in resting:
                 f.found = True
                 sites.append(f)
     counts = dict(db.execute("SELECT host, count(*) FROM docs GROUP BY host").fetchall())
@@ -670,7 +720,18 @@ def crawl(hours=None, max_new=60000, log=print, cc_pages=None):
             mark(db, url, site.host, status)
             if status in (429, 503):   # the site asked us to slow down
                 site.delay = min(site.delay * 2, 120)
+            if status in REFUSED_CODES and not site.ok:
+                site.refused += 1
+                if site.refused >= REFUSE_LIMIT:
+                    r = rest_site(site.host, status)
+                    site.frontier.clear()
+                    site.refresh.clear()
+                    log(f"  {site.host}: refused WyspBot {site.refused} times in a row (HTTP {status}); resting it until "
+                        f"{time.strftime('%Y-%m-%d', time.localtime(r['until']))}")
             return
+        if not site.ok and site.refused:
+            site_answered(site.host)
+        site.ok += 1
         p, title, desc, body = parsed
         if p.lang and not p.lang.startswith("en"):
             mark(db, url, site.host, 406)
@@ -1398,17 +1459,20 @@ def weak_spots():
     rep = _json_file(TESTS_REPORT, {})
     tally = {}
     for r in rep.get("rows", []) if isinstance(rep, dict) else []:
+        if r.get("skipped"):
+            continue          # skipped because the free web index didn't answer: says nothing about Wysp
         c = tally.setdefault(r.get("cat", "other"), [0, 0])
         c[1] += 1
-        if not r.get("ok") or r.get("skipped"):
+        if not r.get("ok"):
             c[0] += 1
     return sorted(((k, v[0], v[1]) for k, v in tally.items() if v[0]), key=lambda x: (-x[1] / max(1, x[2]), -x[1]))
 
 
 def learning_summary():
     """For admin: found sites, recent gaps and refresh numbers."""
+    now = time.time()
     out = {"found": read_found_all(), "gaps": _json_file(GAPS_PATH, {}).get("log", [])[-12:][::-1], "weak": weak_spots(),
-           "due_week": 0, "fast": 0}
+           "due_week": 0, "fast": 0, "resting": sorted((h, r) for h, r in read_resting().items() if r.get("until", 0) > now)}
     try:
         if DB_PATH.exists():
             db = connect(DB_PATH, readonly=True)
