@@ -24,6 +24,18 @@ class CountQuestions(unittest.TestCase):
         self.assertTrue(answers.numbers_agree("about 206 bones", "206 separate bones"))
         self.assertFalse(answers.numbers_agree("about 206 bones", "300 bones at birth"))
 
+    def test_count_backing_reads_the_counted_number(self):
+        # Dec 16 nightly: "how many bones" found 206 in "Human skeleton" but no second source; Simple English
+        # "Human skeleton" says it outside its best sentences. Only the number before "bones" counts.
+        qa = answers.question("how many bones are in the human body?")
+        quote = ("It is composed of around 270 bones at birth – this total decreases to around 206 bones by adulthood "
+                 "after some bones fuse together, not counting accessory bones.")
+        text = "It is made up of about 300 bones at birth. As some bones join together, there are 206 bones in adulthood. It weighs 206 kg."
+        found = answers.count_sentences(qa, text)
+        self.assertIn("As some bones join together, there are 206 bones in adulthood.", found)
+        self.assertTrue(any(answers.counts_agree(qa, quote, f) for f in found))
+        self.assertFalse(answers.counts_agree(qa, quote, "The skeleton is 206 percent heavier. It has 12 bones."))
+
 
 class News(unittest.TestCase):
     def test_headline_matches_first(self):

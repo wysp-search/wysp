@@ -32,7 +32,7 @@ from core import (
     spend,
 )
 from guard import _req
-from ranking import MEDIUM_WORDS, bold_words, business_fb, business_name, business_words, match_strength, topic_words
+from ranking import MEDIUM_WORDS, RESULT_WORDS, bold_words, business_fb, business_name, business_words, match_strength, topic_words
 from websources import panel_for
 from blend import QUIET_SOURCES, SOURCE_ERRORS, WHEN_LABEL, osw, parse_ops, search_meaning
 from pagekit import (
@@ -1106,11 +1106,21 @@ def drop_same_titles(items):
     return out
 
 
+def media_query(q):
+    """The search sent to picture and video collections: "wwe results" -> "wwe". Their searches need every word,
+    and no photo is titled "results", so a news-style word emptied the Images tab (Dec 16 nightly test)."""
+    words = q.split()
+    keep = [w for w in words if w.lower().strip("?!.,") not in RESULT_WORDS]
+    return " ".join(keep) if keep and len(keep) < len(words) and topic_words(" ".join(keep)) else q
+
+
 def media_search(q, kind, page_no, cfg, band, school=False, paid=True, safe="strict", filters=None):
     """Images, videos or audio from every source at once, strictest safety settings."""
     ua = UA
     jobs = {}
     filters = filters or {}
+    if kind in ("images", "videos"):
+        q = media_query(q)
     if kind == "images" and filters.get("color"):
         q = f"{q} {filters['color']}"
     # Wikipedia's own name for the thing ("northern lights" -> "Aurora"), looked up while the sources answer.

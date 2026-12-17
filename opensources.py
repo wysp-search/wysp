@@ -775,11 +775,18 @@ def related_titles(title, q, lang, ua):
 # ------------------------------------------------------------ Marginalia ----
 
 _marg_pause = [0.0]
+_marg_busy = [0]          # "busy" answers in a row, for the growing rest
+MARG_STATS = {"ok": 0, "busy": 0, "errors": 0, "resting": 0}    # since the server started, for the test report
 
 
 class Resting(RuntimeError):
     """Wysp skipped the source on purpose while it rests after a "too busy" answer; not a new error."""
     resting = True
+
+
+def marginalia_resting():
+    """Seconds left in Marginalia's rest (0 when it can be asked)."""
+    return max(0.0, _marg_pause[0] - time.time())
 
 
 def web_marginalia(q, page, n, safe, key, ua):
@@ -790,14 +797,25 @@ def web_marginalia(q, page, n, safe, key, ua):
     if safe != "off":
         params["nsfw"] = 1
     if time.time() < _marg_pause[0]:
+        MARG_STATS["resting"] += 1
         raise Resting("resting a few minutes after Marginalia said it was busy" + ("" if key else " (the shared public key; your own key would help)"))
     try:
         data = _json(base + "?" + _q(params), ua, {"API-Key": key or "public"})
     except urllib.error.HTTPError as ex:
         if ex.code in (429, 503):
             # The shared "public" key has one rate limit for everyone; back off instead of adding to the queue.
-            _marg_pause[0] = time.time() + (60 if key else 180)
+            # The first busy answer rests a minute; busy again right after doubles it, up to 15 minutes. One good answer resets it.
+            MARG_STATS["busy"] += 1
+            _marg_busy[0] += 1
+            _marg_pause[0] = time.time() + min(900, 60 * 2 ** (_marg_busy[0] - 1))
+        else:
+            MARG_STATS["errors"] += 1
         raise
+    except Exception:
+        MARG_STATS["errors"] += 1
+        raise
+    _marg_busy[0] = 0
+    MARG_STATS["ok"] += 1
     out = []
     for r in data.get("results") or []:
         url = str(r.get("url") or "")

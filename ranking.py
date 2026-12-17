@@ -27,6 +27,9 @@ _TOPIC_STOP = set("a an the of in on and or to for is are was were be been what 
 
 MEDIUM_WORDS = {"film", "films", "video", "videos", "movie", "movies", "clip", "clips", "footage", "picture", "pictures",
                 "photo", "photos", "image", "images", "recording", "recordings", "audio"}
+# Words that ask for the latest news about a thing ("wwe results", "nba scores"). On Images and Videos they say
+# what kind of page was wanted, not what the picture shows, so they're left out of the picture search.
+RESULT_WORDS = {"result", "results", "score", "scores", "standings", "schedule", "schedules", "latest", "tonight"}
 
 
 def topic_words(q):
