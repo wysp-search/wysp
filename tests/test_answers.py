@@ -35,6 +35,8 @@ class CountQuestions(unittest.TestCase):
         self.assertIn("As some bones join together, there are 206 bones in adulthood.", found)
         self.assertTrue(any(answers.counts_agree(qa, quote, f) for f in found))
         self.assertFalse(answers.counts_agree(qa, quote, "The skeleton is 206 percent heavier. It has 12 bones."))
+        self.assertEqual(answers.counted_noun(qa), "Bone")       # its own article backs the count too
+        self.assertEqual(answers.counted_noun(answers.question("how many countries are in africa")), "Country")
 
 
 class News(unittest.TestCase):

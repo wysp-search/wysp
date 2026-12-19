@@ -244,9 +244,13 @@ def quoted_answer(q, results, band, cfg, filt):
             # "How many bones": a separate Wikipedia article (either language) that states the same count anywhere,
             # not only in its best sentences ("Bone": "...leaving a total of 206 separate bones in the adult").
             # Only the number right before the counted word is compared. Same articles as above, so no new calls.
-            extra = []
+            extra, read = [], []
+            noun = answers.counted_noun(qa)
             for lg in (lang, alt):
-                for t2, text2 in (_quiet(answers.qa_pages, qa, lg, UA, 3) or []):
+                # also the counted thing's own article ("Bone": "...leaving a total of 206 separate bones in the adult")
+                pages = (_quiet(answers.qa_pages, qa, lg, UA, 3) or []) + ((_quiet(answers.wiki_pages, noun, lg, UA, 1) or []) if noun else [])
+                read += [f"{lg}:{t2}" for t2, _ in pages]
+                for t2, text2 in pages:
                     u2 = f"https://{lg}.wikipedia.org/wiki/" + urllib.parse.quote(t2.replace(" ", "_"))
                     extra += [(s2, u2, "Simple English Wikipedia" if lg == "simple" else "Wikipedia")
                               for s2 in answers.count_sentences(qa, text2)]
@@ -256,6 +260,9 @@ def quoted_answer(q, results, band, cfg, filt):
                 if hit:
                     backed = (c, hit[0], hit[1])
                     break
+            if not backed:      # for the journal, so a "won't guess" box can be traced (no visitor data, just article names)
+                print(f"quote: no second source for the count in {q[:60]!r}; read {', '.join(read) or 'nothing'}; "
+                      f"{len(extra)} count sentences", file=sys.stderr, flush=True)
         if backed:
             cands = [backed[0]] + [c for c in cands if c is not backed[0]]
             agree_h = (f'<p class="a-src small a-agree">The same number is on <a href="{e(backed[1])}" rel="noopener noreferrer">'

@@ -611,7 +611,7 @@ def run_tab(server, cfg, case, band, school, safe, filt, paid):
         rows = [{"title": it["title"], "url": it["page"], "text": it.get("desc", ""), "site": it.get("site", "")} for it in items]
     elif tab == "books":
         page = server.extra_tab_html(q, "books", cfg, 1, school, filt, safe)
-        rows = [{"title": m, "url": "", "text": "", "site": ""} for m in re.findall(r'<h3 class="rt"><a [^>]*title="([^"]*)"', page)]
+        rows = [{"title": html.unescape(m), "url": "", "text": "", "site": ""} for m in re.findall(r'<h3 class="rt"><a [^>]*title="([^"]*)"', page)]
         if rows and "Read online" not in page:
             problems.append("no book has a Read online link")
         parts = [r["title"] for r in rows if re.search(r"(?i)/(?:chapter|introduction|preface|book|part)\b", r["title"])]

@@ -406,12 +406,34 @@ def extra_tab_html(q, kind, cfg, page_no, school, filt, safe="strict"):
         if osw(cfg, "wikijunior"):
             jobs["Wikijunior"] = _pool.submit(cached_call, "books:wikijunior", osrc.wikijunior, (q, page_no, UA), 86400)
         got = {}
+        t0 = time.time()
         for name, f in jobs.items():
+            if name == "Internet Archive":
+                continue
             try:
-                got[name] = f.result(timeout=TIMEOUT + 0.5)
+                got[name] = f.result(timeout=max(0.1, TIMEOUT + 0.5 - (time.time() - t0)))
             except Exception:
                 if name not in QUIET_SOURCES:
                     failed.append(name)
+        if "Internet Archive" in jobs:
+            # The Archive is where most "Read online" links come from, and its search is often slow (Dec 18 nightly:
+            # "charlotte's web" had no Read online link when it was late). When nothing else can be read online, wait
+            # for it a little longer, and when it fails, its last good answer for the same search stands in.
+            readable = any(str(b.get("read", "")).startswith("https://") for lst in got.values() for b in lst or [])
+            wait = (TIMEOUT + 0.5 if readable else media.ARCHIVE_TIMEOUT) - (time.time() - t0)
+            ia_key = ("books", q.lower(), page_no, safe)
+            try:
+                got["Internet Archive"] = jobs["Internet Archive"].result(timeout=max(0.1, wait))
+                if got["Internet Archive"]:
+                    with _cache_lock:
+                        if len(_ia_last_good) > 3000:
+                            _ia_last_good.pop(next(iter(_ia_last_good)))
+                        _ia_last_good[ia_key] = got["Internet Archive"]
+            except Exception:
+                if ia_key in _ia_last_good:
+                    got["Internet Archive"] = _ia_last_good[ia_key]
+                elif "Internet Archive" not in QUIET_SOURCES:
+                    failed.append("Internet Archive")
         ia = [{"title": d["title"], "authors": d["creator"], "year": d["year"], "editions": 0, "url": d["page"],
                "cover": d["thumb"], "subjects": d["subjects"] + " " + d["desc"], "free": True, "read": d["page"] + "?view=theater"}
               for d in got.get("Internet Archive", [])]
