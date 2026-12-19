@@ -53,5 +53,15 @@ class Guard(unittest.TestCase):
         self.assertEqual([G.too_many_searches(vid, per_minute=3) for _ in range(4)], [False, False, False, True])
 
 
+class MediaQuery(unittest.TestCase):
+    def test_result_words_left_out_of_picture_searches(self):
+        import results
+        self.assertEqual(results.media_query("wwe results"), "wwe")
+        self.assertEqual(results.media_query("nba scores tonight"), "nba")
+        self.assertEqual(results.media_query("golden retriever puppy"), "golden retriever puppy")
+        self.assertEqual(results.media_query("results"), "results")      # nothing else left: keep the search
+
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,7 +32,7 @@ from core import (
     spend,
 )
 from guard import _req
-from ranking import MEDIUM_WORDS, bold_words, business_fb, business_name, business_words, match_strength, topic_words
+from ranking import MEDIUM_WORDS, RESULT_WORDS, bold_words, business_fb, business_name, business_words, match_strength, topic_words
 from websources import panel_for
 from blend import QUIET_SOURCES, SOURCE_ERRORS, WHEN_LABEL, osw, parse_ops, search_meaning
 from pagekit import (
@@ -406,12 +406,34 @@ def extra_tab_html(q, kind, cfg, page_no, school, filt, safe="strict"):
         if osw(cfg, "wikijunior"):
             jobs["Wikijunior"] = _pool.submit(cached_call, "books:wikijunior", osrc.wikijunior, (q, page_no, UA), 86400)
         got = {}
+        t0 = time.time()
         for name, f in jobs.items():
+            if name == "Internet Archive":
+                continue
             try:
-                got[name] = f.result(timeout=TIMEOUT + 0.5)
+                got[name] = f.result(timeout=max(0.1, TIMEOUT + 0.5 - (time.time() - t0)))
             except Exception:
                 if name not in QUIET_SOURCES:
                     failed.append(name)
+        if "Internet Archive" in jobs:
+            # The Archive is where most "Read online" links come from, and its search is often slow (Dec 18 nightly:
+            # "charlotte's web" had no Read online link when it was late). When nothing else can be read online, wait
+            # for it a little longer, and when it fails, its last good answer for the same search stands in.
+            readable = any(str(b.get("read", "")).startswith("https://") for lst in got.values() for b in lst or [])
+            wait = (TIMEOUT + 0.5 if readable else media.ARCHIVE_TIMEOUT) - (time.time() - t0)
+            ia_key = ("books", q.lower(), page_no, safe)
+            try:
+                got["Internet Archive"] = jobs["Internet Archive"].result(timeout=max(0.1, wait))
+                if got["Internet Archive"]:
+                    with _cache_lock:
+                        if len(_ia_last_good) > 3000:
+                            _ia_last_good.pop(next(iter(_ia_last_good)))
+                        _ia_last_good[ia_key] = got["Internet Archive"]
+            except Exception:
+                if ia_key in _ia_last_good:
+                    got["Internet Archive"] = _ia_last_good[ia_key]
+                elif "Internet Archive" not in QUIET_SOURCES:
+                    failed.append("Internet Archive")
         ia = [{"title": d["title"], "authors": d["creator"], "year": d["year"], "editions": 0, "url": d["page"],
                "cover": d["thumb"], "subjects": d["subjects"] + " " + d["desc"], "free": True, "read": d["page"] + "?view=theater"}
               for d in got.get("Internet Archive", [])]
@@ -1106,11 +1128,21 @@ def drop_same_titles(items):
     return out
 
 
+def media_query(q):
+    """The search sent to picture and video collections: "wwe results" -> "wwe". Their searches need every word,
+    and no photo is titled "results", so a news-style word emptied the Images tab (Dec 16 nightly test)."""
+    words = q.split()
+    keep = [w for w in words if w.lower().strip("?!.,") not in RESULT_WORDS]
+    return " ".join(keep) if keep and len(keep) < len(words) and topic_words(" ".join(keep)) else q
+
+
 def media_search(q, kind, page_no, cfg, band, school=False, paid=True, safe="strict", filters=None):
     """Images, videos or audio from every source at once, strictest safety settings."""
     ua = UA
     jobs = {}
     filters = filters or {}
+    if kind in ("images", "videos"):
+        q = media_query(q)
     if kind == "images" and filters.get("color"):
         q = f"{q} {filters['color']}"
     # Wikipedia's own name for the thing ("northern lights" -> "Aurora"), looked up while the sources answer.
