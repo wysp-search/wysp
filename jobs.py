@@ -63,6 +63,11 @@ def tryask_check(q, school):
             good, said = False, "the quote doesn't look like an answer: " + said
         elif words and match_strength(words, quote + " " + html.unescape(src.group(1) if src else "")) < 0.5:
             good, said = False, "the quote is about something else: " + said
+    if not good and "marginalia" in set(_failed) | set(getattr(_req, "quiet_failed", None) or []):
+        # The free web index (Marginalia) didn't answer this time, and many answers need its ordinary web pages
+        # (a how-to's steps, a second site backing "what color is figgy pudding?"). That says nothing about the
+        # example, so it isn't marked a weak spot, the same way the search tests skip it. Checked again within the hour.
+        return None, "Marginalia didn't answer"
     return good, said[:300]
 
 
