@@ -424,7 +424,9 @@ def extra_tab_html(q, kind, cfg, page_no, school, filt, safe="strict"):
             ia_key = ("books", q.lower(), page_no, safe)
             try:
                 got["Internet Archive"] = jobs["Internet Archive"].result(timeout=max(0.1, wait))
-                if got["Internet Archive"]:
+                if not got["Internet Archive"] and ia_key in _ia_last_good:
+                    got["Internet Archive"] = _ia_last_good[ia_key]     # nothing this time, though it had books before
+                elif got["Internet Archive"]:
                     with _cache_lock:
                         if len(_ia_last_good) > 3000:
                             _ia_last_good.pop(next(iter(_ia_last_good)))
@@ -439,13 +441,18 @@ def extra_tab_html(q, kind, cfg, page_no, school, filt, safe="strict"):
               for d in got.get("Internet Archive", [])]
         ol = got.get("Open Library", [])
         pg_books = got.get("Project Gutenberg", [])
-        items, seen = [], set()
+        items, seen = [], {}
         for b in media.interleave([[{**x, "page": x["url"]} for x in lst] for lst in (ol, pg_books, ia, got.get("Biodiversity Heritage Library", []), got.get("Trove", []), got.get("DigitalNZ", []),
                                                                                   got.get("Wikijunior", []), got.get("Wikisource", []))]):
             key = b["title"].lower()[:60]
             if key not in seen:
-                seen.add(key)
+                seen[key] = b
                 items.append(b)
+            elif str(b.get("read", "")).startswith("https://") and not str(seen[key].get("read", "")).startswith("https://"):
+                # The same book from another library: keep its Read online link on the first one ("Charlotte's Web"
+                # from Open Library had none, while the Archive's copy of the same title did).
+                seen[key] = dict(seen[key], read=b["read"], free=True, via=b.get("via") or seen[key].get("via") or "Internet Archive")
+                items[items.index(next(x for x in items if x["title"].lower()[:60] == key))] = seen[key]
         keep = [b for b in items if ok(b["title"] + " " + b["subjects"])]
         # Books named like the search first, then ones that mention it, then the rest, each in the sources' own
         # order (for example, "charlotte's web" opened with "E.B. White", "Newsletter" and a school practice book).

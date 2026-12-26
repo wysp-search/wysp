@@ -22,6 +22,30 @@ class WikipediaFit(unittest.TestCase):
         self.assertTrue(W.media_clash("thank you in latvian", "Thank God (Travis Scott song)"))
         self.assertFalse(W.media_clash("thank god travis scott song", "Thank God (Travis Scott song)"))
 
+class ArchiveAndBooks(unittest.TestCase):
+    def test_archive_error_reply_is_a_failure(self):
+        from unittest import mock
+        import media
+        with mock.patch.object(media, "_json", return_value={"error": "busy"}):
+            with self.assertRaises(RuntimeError):
+                media.archive_search("charlotte's web", "texts", 1, "ua")
+
+    def test_same_title_keeps_read_online_link(self):
+        # Dec 26 nightly: "charlotte's web" showed Open Library's copy without the Archive's Read online link.
+        from unittest import mock
+        import answers, core, media, results
+        ol = [{"title": "Charlotte's Web", "authors": ["E. B. White"], "year": "1952", "editions": 40,
+               "url": "https://openlibrary.org/works/X", "cover": "", "subjects": "pigs", "free": False}]
+        ia = [{"title": "Charlotte's Web", "creator": ["White"], "year": "1952", "page": "https://archive.org/details/cw",
+               "thumb": "", "subjects": "", "desc": ""}]
+        cfg = dict(core.load_config(), wikisource=False, wikijunior=False)
+        with mock.patch.object(answers, "books", return_value=ol), mock.patch.object(answers, "gutenberg", return_value=[]), \
+                mock.patch.object(media, "archive_search", return_value=ia), \
+                mock.patch.object(results, "api_key", side_effect=results.NotConfigured("x")):
+            page = results.extra_tab_html("charlotte's web", "books", cfg, 1, False, False)
+        self.assertIn("Read online", page)
+        self.assertEqual(page.count('class="book"'), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

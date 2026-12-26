@@ -869,7 +869,12 @@ def archive_search(q, mediatype, page, ua, safe="strict", rows=20, collections=N
         query += " AND collection:(" + " OR ".join(collections or ARCHIVE_SAFE[mediatype]) + ")"
     params = [("q", query), ("rows", rows), ("page", page), ("output", "json")] + ([("sort[]", sort)] if sort else []) + \
              [("fl[]", f) for f in ("identifier", "title", "creator", "year", "date", "description", "subject", "runtime", "collection")]
-    docs = _json(base + "?" + urllib.parse.urlencode(params), ua, timeout=timeout).get("response", {}).get("docs", [])
+    data = _json(base + "?" + urllib.parse.urlencode(params), ua, timeout=timeout)
+    if not isinstance(data, dict) or not isinstance(data.get("response"), dict):
+        # When busy, the Archive can answer 200 with an error and no "response". That's a failure, not "no items":
+        # raising keeps it out of the day-long cache, so the last good answer can stand in.
+        raise RuntimeError("the Internet Archive's search gave no response" + (f" ({str(data.get('error'))[:80]})" if isinstance(data, dict) and data.get("error") else ""))
+    docs = data["response"].get("docs", []) or []
     out = []
     for d in docs:
         ident = str(d.get("identifier") or "")
