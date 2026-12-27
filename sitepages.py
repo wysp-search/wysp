@@ -25,7 +25,7 @@ from blend import osw
 from trees import tree_about, tree_foot
 from pagekit import (
     COMMUNITY_FACTS_PATH, OG_DESC, REPORT_REASONS, TEACHER_SITES, TIPS, TRY_ASK, TRY_ASK_KIDS,
-    WDFACTS_PATH, _read_list, block_html, daily, featured_art, gentle_event, gleam_span, home_tabs,
+    WDFACTS_PATH, _read_list, block_html, daily, featured_art, gentle_event, gleam_span, home_tabs, icon_tags,
     ip_town, local_today, og_tags, robots_meta, safe_form, safe_toggle, seasonal_logo, sw_script, youtube_key_saved,
 )
 from toolcards import (
@@ -292,7 +292,7 @@ def home(cfg, prefs, band, school=False, fact_n=None):
 {robots_meta()}
 {og_tags(SITE_NAME + ": " + tagline, OG_DESC)}
 <link rel="stylesheet" href="/static/style.css?v={WYSP_VERSION}">
-<link rel="icon" href="/static/favicon.svg?v={WYSP_VERSION}" type="image/svg+xml">
+{icon_tags(school)}
 <link rel="search" type="application/opensearchdescription+xml" title="{e(SITE_NAME)}" href="/opensearch.xml"></head>
 <body class="home" data-day="{local_today().isoformat()}">
 <header class="home-top">{top_left}<div class="top-r"><nav>{nav}</nav><div class="today-c">{home_potd(cfg)}{home_weather(prefs, school) if cfg.get("home_weather", True) else ""}</div></div></header>
@@ -336,7 +336,7 @@ self.addEventListener("activate", function (e) {
 });"""
     books_v, _ = offline.shelf_json()
     v = WYSP_VERSION
-    files = ["/offline", f"/static/style.css?v={v}", f"/static/offline.js?v={v}", f"/static/tools.js?v={v}", f"/static/favicon.svg?v={v}"]
+    files = ["/offline", f"/static/style.css?v={v}", f"/static/offline.js?v={v}", f"/static/tools.js?v={v}", f"/static/favicon.svg?v={v}", "/static/icon-neon.svg", "/static/icon-neon-48.png"]
     return f"""// Wysp's offline helper. It keeps a copy of the offline page, its books and the game on this
 // device, and shows that page only when another page can't load. It never saves searches.
 var CACHE = "wysp-offline-{v}-{books_v}";

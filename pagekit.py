@@ -44,6 +44,18 @@ def og_tags(title, desc):
             f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{SITE_URL}/static/og-wysp.png">')
 
 
+def icon_tags(school=False):
+    """The tab icon, which Google also shows beside our results. The main site wears the Neon Black brand look, school
+    addresses the calm one. These addresses have no ?v= on purpose: Google asks for an icon address that stays the
+    same, and it doesn't list SVG among the formats it reads, so the PNG comes first."""
+    if school:
+        return f'<link rel="icon" href="/static/favicon.svg?v={WYSP_VERSION}" type="image/svg+xml">'
+    return ('<link rel="icon" href="/static/icon-neon-192.png" type="image/png" sizes="192x192">'
+            '<link rel="icon" href="/static/icon-neon-48.png" type="image/png" sizes="48x48">'
+            '<link rel="icon" href="/static/icon-neon.svg" type="image/svg+xml" sizes="any">'
+            '<link rel="apple-touch-icon" href="/static/icon-neon-180.png">')
+
+
 OG_DESC = "A private search engine with no ads, no AI answers and no tracking."
 
 
@@ -71,6 +83,7 @@ def sitemap_xml():
 
 
 def robots_txt():
+    # /?fact= stays crawlable on purpose: Google has to open those pages to see their noindex and drop them.
     return ("User-agent: *\nDisallow: /search\nDisallow: /img\nDisallow: /icon\nDisallow: /tile\nDisallow: /admin\n"
             "Disallow: /report\nDisallow: /students/practice\nDisallow: /today/book/\nDisallow: /skills/file/\n"
             "Disallow: /late\nDisallow: /suggest\nDisallow: /discover-part\nDisallow: /translate-part\n"
@@ -88,7 +101,7 @@ def page(title, body, prefs, q="", school=False, cfg=None, tab=""):
 {robots_meta()}
 {og_tags(title, OG_DESC)}
 <link rel="stylesheet" href="/static/style.css?v={WYSP_VERSION}">
-<link rel="icon" href="/static/favicon.svg?v={WYSP_VERSION}" type="image/svg+xml">
+{icon_tags(school)}
 <link rel="search" type="application/opensearchdescription+xml" title="{e(SITE_NAME)}" href="/opensearch.xml">
 </head>
 <body>
@@ -239,7 +252,7 @@ def fact_html(n=None):
     by = f'<span>Sent by {e(f["by"])} · <a href="/facts">Send a fact</a></span>' if f.get("by") else ""
     return f"""<aside class="fact" aria-label="Did you know?"><span class="fact-k" aria-hidden="true">✦</span>
 <p class="fact-lbl">Did you know?</p><p class="fact-t">{e(f["fact"])}</p>
-<p class="fact-links"><span>Source: {src}</span>{by}{search}<a href="/?fact={(i + 1) % len(facts)}{f"&amp;otd={_req.otd}" if getattr(_req, "otd", 0) else ""}">Another fact</a></p></aside>"""
+<p class="fact-links"><span>Source: {src}</span>{by}{search}<a rel="nofollow" href="/?fact={(i + 1) % len(facts)}{f"&amp;otd={_req.otd}" if getattr(_req, "otd", 0) else ""}">Another fact</a></p></aside>"""
 
 
 WORDS_PATH = HERE / "words.json"
@@ -351,7 +364,7 @@ def today_html(events):
         events = [events]
     i = (getattr(_req, "otd", 0) or 0) % len(events)
     t = events[i]
-    nxt = f'<a href="/?{urllib.parse.urlencode({"fact": getattr(_req, "fact_n", 0) or 0, "otd": (i + 1) % len(events)})}">Another event</a>' if len(events) > 1 else ""
+    nxt = f'<a rel="nofollow" href="/?{urllib.parse.urlencode({"fact": getattr(_req, "fact_n", 0) or 0, "otd": (i + 1) % len(events)})}">Another event</a>' if len(events) > 1 else ""
     day = local_today().strftime("%B %-d")
     return f"""<aside class="fact mini" aria-label="On this day"><span class="fact-k" aria-hidden="true">◷</span>
 <p class="fact-lbl">On this day, {e(day)}{f", {e(t['year'])}" if t.get("year") else ""}</p><p class="fact-t">{e(drop_picture_notes(t["text"]))}</p>

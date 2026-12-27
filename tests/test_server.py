@@ -63,6 +63,23 @@ class Smoke(unittest.TestCase):
         for path in ("/robots.txt", "/sitemap.xml"):
             self.assertIsNone(self.head(path)[0])
 
+    def test_icon(self):
+        body = self.get("/about")[1]
+        for name in ("icon-neon-192.png", "icon-neon-48.png", "icon-neon.svg", "icon-neon-180.png"):
+            self.assertIn(f'href="/static/{name}"', body)       # no ?v=: search engines want a steady address
+            self.assertIn(f'href="/static/{name}"', self.get("/")[1])
+        for path in ("/favicon.ico", "/static/icon-neon-192.png"):
+            with self.opener.open(f"http://127.0.0.1:{self.port}{path}", timeout=20) as r:
+                self.assertEqual(r.status, 200)
+                self.assertTrue(r.headers["Content-Type"].startswith("image/"))
+                self.assertIsNone(r.headers.get("X-Robots-Tag"))
+
+    def test_another_fact_not_followed(self):
+        body = self.get("/")[1]
+        self.assertIn('<a rel="nofollow" href="/?fact=', body)
+        self.assertNotIn('<a href="/?fact=', body)
+        self.assertNotIn("fact", self.get("/robots.txt")[1])     # Google must be able to see their noindex
+
     def test_unknown_page_and_admin(self):
         self.assertEqual(self.get("/no-such-page")[0], 404)
         self.assertIn(self.get("/admin")[0], (200, 401))
