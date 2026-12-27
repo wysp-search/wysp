@@ -79,6 +79,10 @@ class Smoke(unittest.TestCase):
                 self.assertEqual(raw.count("<title>"), 1)
                 self.assertIn(f"<title>{title}</title>", body)
                 self.assertIn(f'<meta name="description" content="{desc}">', body)
+        # A search engine took a short page full of "No ..." lines for an empty results page
+        page = self.get("/ad-free-search")[1].split("<main>")[1].split("</main>")[0]
+        self.assertNotIn("<b>No ", page)
+        self.assertGreater(len(html.unescape(page).split()), 400)
         home = self.get("/")[1]
         self.assertIn('"@type": "WebSite", "name": "Wysp"', home)
         self.assertIn('<a href="/ad-free-search">No ads</a>', home)

@@ -88,9 +88,9 @@ LISTING = {
     "/default": (f"Make {SITE_NAME} your default search engine",
                  f"Steps for Chrome, Edge, Firefox and phones to send address bar searches to {SITE_NAME}, "
                  "a search engine with no ads and no AI answers."),
-    "/ad-free-search": (f"Ad-free search engine: no ads, no sponsored results - {SITE_NAME}",
-                        f"{SITE_NAME} is a free, ad-free search engine. No sponsored results, no paid placement and no tracking, "
-                        "just links from sources it names."),
+    "/ad-free-search": (f"Ad-free search engine, free for everyone - {SITE_NAME}",
+                        f"Search the web on a clean page where every result earns its place. {SITE_NAME} is a free, "
+                        "ad-free, private search engine that shows where each link came from."),
     "/no-ai-search": (f"Search engine without AI answers or summaries - {SITE_NAME}",
                            f"Looking for an AI-free search engine? {SITE_NAME} shows links, not AI summaries. "
                            "Nothing to turn off, and we never use your searches to train AI."),

@@ -1372,3 +1372,4 @@ a.el:hover,a.el:focus-visible,a.el.on{background:color-mix(in srgb,var(--k) 55%,
 .biz-card .biz-addr{margin:8px 0 4px}
 .biz-card .biz-hours{margin:4px 0;font-size:.95rem}
 .biz-card .biz-l{margin:6px 0;font-weight:600}
+.prose .sbox input{border:0;background:none;box-shadow:none}

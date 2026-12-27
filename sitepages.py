@@ -581,23 +581,37 @@ def try_it_html(links):
 
 
 def ad_free_html():
+    # Google took the first version of this page for an empty "no results" page (a "soft 404"), because it was short and
+    # nearly every line began with "No". Keep the wording here positive and say what people do get.
     n = e(SITE_NAME)
+    ex = lambda q: f'<a href="/search?{urllib.parse.urlencode({"q": q})}">{e(q)}</a>'
     return f"""<article class="prose">
-<h2>An ad-free search engine</h2>
-<p>{n} is a free search engine with no ads. There are no sponsored results at the top, no shopping boxes, and nobody can pay to rank higher.</p>
-<h3>What ad-free means here</h3>
+<h2>An ad-free search engine that's free for everyone</h2>
+<p>{n} is a search engine where every result earns its place. The whole page is given to links that match your search, from the first line to the last. It's free to use, and it works in any browser without an account.</p>
+<h3>What you see when you search</h3>
 <ul>
-<li><b>No sponsored results.</b> The first result is there because it matched your search.</li>
-<li><b>No paid placement.</b> Our ranking has no way to buy a better spot.</li>
-<li><b>No affiliate links.</b> We earn nothing when you click a result.</li>
-<li><b>No profile of you.</b> There are no ads to target, so there is no reason to build one. We keep no search logs.</li>
+<li><b>Real matches first.</b> The top link is there because it fits your words, and money never changes the order.</li>
+<li><b>The source of every link.</b> Each result shows which index or library found it, so you can judge it for yourself.</li>
+<li><b>A calm page.</b> Links, a short description under each one, and sometimes a quick answer or a quote with its source.</li>
+<li><b>Tabs for what you need.</b> Images, videos, audio, news, books and scholarly papers each have their own tab.</li>
 </ul>
-<p>The websites you open from {n} may still show their own ads. We can't change those.</p>
+<h3>Why ads matter in search</h3>
+<p>Most search engines are paid for by advertisers. Companies bid to appear for certain words, and their links are placed above or between the ordinary results. They are usually marked with a small label such as "Sponsored" or "Ad", which is easy to miss, especially on a phone.</p>
+<p>Ads can also be a reason to collect information about you, because knowing what someone searches for helps decide which ads to show them. {n} has nothing to sell to advertisers, so it keeps your searches private and stores no search logs. <a href="/privacy">How {n} keeps your searches private</a>.</p>
+<h3>Three ways to search without ads</h3>
+<ol>
+<li><b>Use an ad-free search engine</b> such as {n}. The page is clean from the start, on every device.</li>
+<li><b>Pay for one.</b> Some search engines charge a monthly fee instead of showing ads.</li>
+<li><b>Add an ad blocker</b> to your browser. It hides many ads on the search engine you already use, and on other websites too.</li>
+</ol>
+<p>The websites you open from {n} choose their own ads, so an ad blocker can still be handy alongside it.</p>
 <h3>Where the results come from</h3>
-<p>{n} blends results from its own index of trusted learning sites with independent web indexes such as Brave, Mojeek and Marginalia, and open sources such as Wikipedia and the Library of Congress. Each result shows which of them found it.</p>
-<h3>Why no ads?</h3>
-<p>We believe knowledge should be freely accessible and unbiased for those who seek it. {n} is being set up as a nonprofit, and its code is <a href="https://github.com/wysp-search/wysp" rel="noopener">open source</a>, so anyone can check how it works.</p>
-{try_it_html([("/default", f"Make {n} your default search engine"), ("/privacy", f"How {n} keeps your searches private"), ("/no-ai-search", "Search without AI answers")])}
+<p>{n} blends its own index of trusted learning sites with independent web indexes such as Brave, Mojeek and Marginalia, and open sources such as Wikipedia and the Library of Congress. Our own crawler, <a href="/bot">WyspBot</a>, adds pages from science agencies, museums, libraries and open textbooks every night.</p>
+<h3>Who runs {n}</h3>
+<p>We believe knowledge should be freely accessible and unbiased for those who seek it. {n} is being set up as a nonprofit, and its code is <a href="https://github.com/wysp-search/wysp" rel="noopener">open source</a>, so anyone can check how results are ordered.</p>
+<h3>Searches to start with</h3>
+<p>{ex("how do volcanoes form")} · {ex("history of the telephone")} · {ex("easy bread recipe")}</p>
+{try_it_html([("/default", f"Make {n} your default search engine"), ("/for-schools", f"{n} for schools"), ("/no-ai-search", "Search without AI answers")])}
 </article>"""
 
 
