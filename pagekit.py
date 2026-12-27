@@ -34,11 +34,11 @@ from trees import tree_foot
 SITE_URL = f"https://{EMAIL_DOMAIN}"
 
 
-def og_tags(title, desc):
+def og_tags(title, desc, path="/"):
     """What Facebook, X, Slack and texting apps show when someone shares a Wysp link."""
     return (f'<meta property="og:type" content="website"><meta property="og:site_name" content="{e(SITE_NAME)}">'
             f'<meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}">'
-            f'<meta property="og:url" content="{SITE_URL}/"><meta property="og:image" content="{SITE_URL}/static/og-wysp.png">'
+            f'<meta property="og:url" content="{SITE_URL}{path}"><meta property="og:image" content="{SITE_URL}/static/og-wysp.png">'
             f'<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
             f'<meta property="og:image:alt" content="The Wysp logo on a dark background">'
             f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{SITE_URL}/static/og-wysp.png">')
@@ -62,7 +62,55 @@ OG_DESC = "A private search engine with no ads, no AI answers and no tracking."
 # Search engines may list only these info pages, on the main address and with no ?query. Everything else
 # (results, images, admin, tools, school addresses) gets noindex, so no one's search ever shows up in Google or Bing.
 INDEX_PAGES = ("/", "/about", "/for-schools", "/students", "/today", "/skills", "/offline", "/tips",
-               "/default", "/teachers", "/art", "/privacy", "/contact", "/bot", "/lists")
+               "/default", "/teachers", "/art", "/privacy", "/contact", "/bot", "/lists",
+               "/ad-free-search", "/no-ai-search")
+
+# What search engines show for our main pages: (title, description). They use the words people search for,
+# such as "ad-free search engine". Say "no AI answers", never "no AI anywhere".
+LISTING = {
+    "/": (f"{SITE_NAME}: ad-free, private search engine with no AI answers",
+          f"{SITE_NAME} is a free search engine with no ads, no AI answers and no tracking. "
+          "You get a plain list of links, and every result says where it came from."),
+    "/about": (f"About {SITE_NAME}, the ad-free search engine with no AI answers",
+               f"What {SITE_NAME} is, where its results come from and what it promises: "
+               "no ads, no paid placement, no AI answers and no tracking."),
+    "/for-schools": (f"Search engine for schools: no ads, no AI answers - {SITE_NAME}",
+                     "A free search engine for schools with SafeSearch locked on, grade bands, public block lists, "
+                     "and no ads, AI answers or student tracking."),
+    "/students": (f"Free study help and practice problems - {SITE_NAME}",
+                  "Free lessons sorted by topic, and practice problems that show every step. "
+                  "Made by people and checked by math rules. No sign-up."),
+    "/teachers": (f"Free teacher resources and lessons - {SITE_NAME}",
+                  "Free lessons and classroom tools from OpenStax, PhET, CK-12, the Smithsonian, NASA and more, "
+                  "gathered on one page."),
+    "/privacy": (f"How {SITE_NAME} keeps your searches private",
+                 "No search logs, no accounts and no tracking cookies. What the server does and doesn't keep, in plain words."),
+    "/default": (f"Make {SITE_NAME} your default search engine",
+                 f"Steps for Chrome, Edge, Firefox and phones to send address bar searches to {SITE_NAME}, "
+                 "a search engine with no ads and no AI answers."),
+    "/ad-free-search": (f"Ad-free search engine: no ads, no sponsored results - {SITE_NAME}",
+                        f"{SITE_NAME} is a free, ad-free search engine. No sponsored results, no paid placement and no tracking, "
+                        "just links from sources it names."),
+    "/no-ai-search": (f"Search engine without AI answers or summaries - {SITE_NAME}",
+                           f"Looking for an AI-free search engine? {SITE_NAME} shows links, not AI summaries. "
+                           "Nothing to turn off, and we never use your searches to train AI."),
+}
+
+
+def listing_tags(title, school=False):
+    """The <title>, description and share tags. Pages search engines may list use LISTING; every other page,
+    and every school address, keeps its own title."""
+    path = _req.index_path if getattr(_req, "index", False) and not school else ""
+    title, desc = LISTING.get(path, (title, ""))
+    meta = f'<meta name="description" content="{e(desc)}">\n' if desc else ""
+    return f"<title>{e(title)}</title>\n{meta}{og_tags(title, desc or OG_DESC, path or '/')}"
+
+
+def site_name_tag():
+    """Tells search engines the site is called Wysp, so they needn't show the bare address. Data, not a script that runs."""
+    data = {"@context": "https://schema.org", "@type": "WebSite", "name": SITE_NAME,
+            "alternateName": [f"{SITE_NAME} Search", EMAIL_DOMAIN], "url": f"{SITE_URL}/"}
+    return f'<script type="application/ld+json">{json.dumps(data).replace("<", chr(92) + "u003c")}</script>'
 
 
 def indexable(host, path, query=""):
@@ -97,9 +145,8 @@ def page(title, body, prefs, q="", school=False, cfg=None, tab=""):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<title>{e(title)}</title>
+{listing_tags(title, school)}
 {robots_meta()}
-{og_tags(title, OG_DESC)}
 <link rel="stylesheet" href="/static/style.css?v={WYSP_VERSION}">
 {icon_tags(school)}
 <link rel="search" type="application/opensearchdescription+xml" title="{e(SITE_NAME)}" href="/opensearch.xml">

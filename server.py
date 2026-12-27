@@ -101,8 +101,8 @@ from results import (
 )
 from jobs import auto_tests_loop, linkcheck_loop, tryask_refresh
 from sitepages import (
-    REGIONS, about_html, art_html, bot_html, contact_html, default_html, facts_page_html,
-    for_schools_html, home, offline_html, prefs_cookie, privacy_html, report_result_html, sw_js,
+    REGIONS, about_html, ad_free_html, art_html, bot_html, contact_html, default_html, facts_page_html,
+    for_schools_html, home, no_ai_html, offline_html, prefs_cookie, privacy_html, report_result_html, sw_js,
     teacher_html, tips_html,
 )
 from admin import (
@@ -347,6 +347,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, pg("Make Wysp your default search", default_html(self.host() or "askwysp.org")))
         if path == "/about":
             return self.send(200, pg("About", about_html(cfg, school)))
+        if path == "/ad-free-search" and not school:
+            return self.send(200, pg("Ad-free search engine", ad_free_html()))
+        if path == "/no-ai-search" and not school:
+            return self.send(200, pg("Search without AI answers", no_ai_html()))
         if path == "/for-schools":
             return self.send(200, pg("For schools", for_schools_html()))
         if path == "/teachers":

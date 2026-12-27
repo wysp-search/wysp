@@ -24,9 +24,9 @@ from guard import token_input
 from blend import osw
 from trees import tree_about, tree_foot
 from pagekit import (
-    COMMUNITY_FACTS_PATH, OG_DESC, REPORT_REASONS, TEACHER_SITES, TIPS, TRY_ASK, TRY_ASK_KIDS,
+    COMMUNITY_FACTS_PATH, REPORT_REASONS, TEACHER_SITES, TIPS, TRY_ASK, TRY_ASK_KIDS,
     WDFACTS_PATH, _read_list, block_html, daily, featured_art, gentle_event, gleam_span, home_tabs, icon_tags,
-    ip_town, local_today, og_tags, robots_meta, safe_form, safe_toggle, seasonal_logo, sw_script, youtube_key_saved,
+    ip_town, listing_tags, local_today, robots_meta, safe_form, safe_toggle, seasonal_logo, site_name_tag, sw_script, youtube_key_saved,
 )
 from toolcards import (
     calc_card, conv_card, fx_card, periodic_card, picker_card, tool_answer, wordcount_card,
@@ -283,14 +283,15 @@ def home(cfg, prefs, band, school=False, fact_n=None):
         tagline = TAGLINE
         foot = f'<span>Becoming a nonprofit · <a href="https://github.com/wysp-search/wysp" rel="noopener">Open source</a> · <a href="/default">Make Wysp your default</a></span>{tree_foot(cfg, school)}<span><a href="/offline">Offline corner</a> · <a href="/contact">Contact</a></span>'
         placeholder = "Search the web privately"
+    promises = ("<li>No ads</li><li>No AI answers</li>" if school else
+                '<li><a href="/ad-free-search">No ads</a></li><li><a href="/no-ai-search">No AI answers</a></li>') + "<li>No tracking</li>"
     fact = block_html(cfg, fact_n, school) if cfg.get("show_facts", True) else ""
     return f"""<!doctype html>
 <html lang="en" data-theme="{e(prefs.get('theme', DEFAULT_THEME))}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>{e(SITE_NAME)}: {e(tagline)}</title>
-<meta name="description" content="{e(SITE_NAME)} is a private search engine with no ads, no AI answers and no tracking.">
-{robots_meta()}
-{og_tags(SITE_NAME + ": " + tagline, OG_DESC)}
+<meta name="referrer" content="no-referrer">
+{listing_tags(SITE_NAME + ": " + tagline, school)}
+{robots_meta()}{"" if school else site_name_tag()}
 <link rel="stylesheet" href="/static/style.css?v={WYSP_VERSION}">
 {icon_tags(school)}
 <link rel="search" type="application/opensearchdescription+xml" title="{e(SITE_NAME)}" href="/opensearch.xml"></head>
@@ -309,7 +310,7 @@ def home(cfg, prefs, band, school=False, fact_n=None):
     <button>Search</button>{gleam_span(cfg)}
   </div>
   </form>{"" if cfg["safe_search_locked"] else safe_form()}
-  <ul class="promises"><li>No ads</li><li>No AI answers</li><li>No tracking</li></ul>
+  <ul class="promises">{promises}</ul>
   {today_chip(band if school else "")}
   {try_asking(school)}
   {f'<ul class="chips" aria-label="Try a topic">{chips}</ul>' if chips else ''}
@@ -561,14 +562,66 @@ def about_html(cfg=None, school=False):
 </ul>
 <h3>What we promise</h3>
 <ul>
-<li>No ads, and no paid placement.</li>
-<li>No AI answers. You read the sources yourself.</li>
+<li>No ads, and no paid placement.{"" if school else ' <a href="/ad-free-search">What ad-free means here</a>.'}</li>
+<li>No AI answers. You read the sources yourself.{"" if school else ' <a href="/no-ai-search">Search without AI answers</a>.'}</li>
 <li>No tracking: no search logs, no profiles, no tracking cookies. <a href="/privacy">How privacy works</a>.</li>
 <li>Our block lists are public, so you can see what is filtered and why. <a href="/lists">See the lists</a>.</li>
 </ul>
 {public_counts_html(cfg or {})}
 <p>{e(SITE_NAME)} is free for everyone and free for every school. <a href="/for-schools">For schools</a> · <a href="/art">Student art</a> · <a href="/contact">Contact</a></p>
 {"" if school or not cfg else tree_about(cfg)}
+</article>"""
+
+
+def try_it_html(links):
+    return f"""<h3>Try it</h3>
+<form class="sbox" action="/search" method="get" role="search">{token_input()}
+<input name="q" placeholder="Search the web privately" aria-label="Search" autocomplete="off"><button>Search</button></form>
+<p>{" · ".join(f'<a href="{h}">{t}</a>' for h, t in links)}</p>"""
+
+
+def ad_free_html():
+    n = e(SITE_NAME)
+    return f"""<article class="prose">
+<h2>An ad-free search engine</h2>
+<p>{n} is a free search engine with no ads. There are no sponsored results at the top, no shopping boxes, and nobody can pay to rank higher.</p>
+<h3>What ad-free means here</h3>
+<ul>
+<li><b>No sponsored results.</b> The first result is there because it matched your search.</li>
+<li><b>No paid placement.</b> Our ranking has no way to buy a better spot.</li>
+<li><b>No affiliate links.</b> We earn nothing when you click a result.</li>
+<li><b>No profile of you.</b> There are no ads to target, so there is no reason to build one. We keep no search logs.</li>
+</ul>
+<p>The websites you open from {n} may still show their own ads. We can't change those.</p>
+<h3>Where the results come from</h3>
+<p>{n} blends results from its own index of trusted learning sites with independent web indexes such as Brave, Mojeek and Marginalia, and open sources such as Wikipedia and the Library of Congress. Each result shows which of them found it.</p>
+<h3>Why no ads?</h3>
+<p>We believe knowledge should be freely accessible and unbiased for those who seek it. {n} is being set up as a nonprofit, and its code is <a href="https://github.com/wysp-search/wysp" rel="noopener">open source</a>, so anyone can check how it works.</p>
+{try_it_html([("/default", f"Make {n} your default search engine"), ("/privacy", f"How {n} keeps your searches private"), ("/no-ai-search", "Search without AI answers")])}
+</article>"""
+
+
+def no_ai_html():
+    n = e(SITE_NAME)
+    return f"""<article class="prose">
+<h2>A search engine without AI answers</h2>
+<p>{n} gives you links to read, not a summary written by a machine. There is no AI answer above your results, no chatbot, and no setting to hunt for. It works this way for everyone, on every search.</p>
+<h3>What you see instead</h3>
+<ul>
+<li><b>A plain list of links,</b> each labeled with the source that found it.</li>
+<li><b>Quotes, not summaries.</b> Some questions get a sentence copied word for word from a named page, with a link so you can read the rest.</li>
+<li><b>Answers worked out by ordinary code.</b> The calculator, unit converter, dates and time zones use fixed rules. Weather comes from the National Weather Service and definitions from Wiktionary.</li>
+</ul>
+<h3>What we promise about AI</h3>
+<ul>
+<li>We never use AI to write, reword or summarize your results.</li>
+<li>We don't use AI to rank results. Our blending follows written rules, and the <a href="https://github.com/wysp-search/wysp" rel="noopener">code is public</a>. The outside indexes we ask have their own ways of ranking.</li>
+<li>We never use your searches to train AI.</li>
+</ul>
+<p>Pages you open from {n} may have been written with AI. We can't always tell, but you can report a bad result under any link.</p>
+<h3>Good for schoolwork</h3>
+<p>Students read the sources themselves, and each result has a ready-made MLA or APA citation. Schools can use {n} free, with SafeSearch locked on.</p>
+{try_it_html([("/default", f"Make {n} your default search engine"), ("/for-schools", f"{n} for schools"), ("/ad-free-search", "Ad-free search")])}
 </article>"""
 
 
