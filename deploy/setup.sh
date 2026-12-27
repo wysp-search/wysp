@@ -209,12 +209,18 @@ ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
 ufw --force enable >/dev/null
 
-sleep 2
-if curl -fsS http://127.0.0.1:8080/healthz >/dev/null; then
+# A small server can take a while to start, so keep asking for up to a minute.
+echo "== Waiting for Wysp to answer"
+up=""
+for _ in $(seq 60); do
+  if curl -fs --max-time 5 http://127.0.0.1:8080/healthz >/dev/null; then up=1; break; fi
+  sleep 1
+done
+if [ -n "$up" ]; then
   echo "== Installed version: $(grep -ho 'WYSP_VERSION = "[^"]*"' $APP/core.py $APP/server.py 2>/dev/null | head -1 | cut -d'"' -f2)"
   echo "== Done. Wysp is running. Open https://$DOMAIN in a minute or two, once HTTPS is ready."
   echo "   Admin page: https://$DOMAIN/admin  (any username, the password above)"
 else
-  echo "!! Wysp didn't answer. Run:  journalctl -u wysp -n 50  and send the output."
+  echo "!! Wysp didn't answer within a minute. Run:  journalctl -u wysp -n 50  and send the output."
   exit 1
 fi
