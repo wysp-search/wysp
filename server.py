@@ -101,8 +101,8 @@ from results import (
 )
 from jobs import auto_tests_loop, linkcheck_loop, tryask_refresh
 from sitepages import (
-    REGIONS, about_html, art_html, bot_html, contact_html, default_html, facts_page_html,
-    for_schools_html, home, offline_html, prefs_cookie, privacy_html, report_result_html, sw_js,
+    REGIONS, about_html, ad_free_html, art_html, bot_html, contact_html, default_html, facts_page_html,
+    for_schools_html, home, no_ai_html, offline_html, prefs_cookie, privacy_html, report_result_html, sw_js,
     teacher_html, tips_html,
 )
 from admin import (
@@ -150,7 +150,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         headers = {**SEC_HEADERS, **(extra or {})}
         if not (getattr(_req, "index", False) and status == 200) and "X-Robots-Tag" not in headers \
-                and not self.path.startswith(("/static/", "/robots.txt", "/sitemap.xml")):
+                and not self.path.startswith(("/static/", "/favicon.ico", "/robots.txt", "/sitemap.xml")):
             headers["X-Robots-Tag"] = "noindex"      # only the listed info pages may appear in search engines
         if self.school():      # school addresses never ask for a student's location
             headers["Permissions-Policy"] = headers["Permissions-Policy"].replace("geolocation=(self)", "geolocation=()")
@@ -347,6 +347,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, pg("Make Wysp your default search", default_html(self.host() or "askwysp.org")))
         if path == "/about":
             return self.send(200, pg("About", about_html(cfg, school)))
+        if path == "/ad-free-search" and not school:
+            return self.send(200, pg("Ad-free search engine", ad_free_html()))
+        if path == "/no-ai-search" and not school:
+            return self.send(200, pg("Search without AI answers", no_ai_html()))
         if path == "/for-schools":
             return self.send(200, pg("For schools", for_schools_html()))
         if path == "/teachers":
@@ -430,6 +434,10 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 return self.send(404, "Not found", "text/plain")
             return self.send(200, data, "image/png", {"Cache-Control": "public, max-age=604800"})
+        if path == "/favicon.ico":      # the address browsers and search engines try by themselves
+            name = "favicon.svg" if school else "favicon.ico"
+            return self.send(200, (STATIC / name).read_bytes(), "image/svg+xml" if school else "image/x-icon",
+                             {"Cache-Control": "public, max-age=86400"})
         if path == "/robots.txt":
             return self.send(200, robots_txt(), "text/plain")
         if path == "/sitemap.xml":
@@ -446,7 +454,7 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/static/"):
             f = (STATIC / path[len("/static/"):]).resolve()
             if STATIC.resolve() in f.parents and f.is_file():
-                ctype = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2"}.get(f.suffix, "application/octet-stream")
+                ctype = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".jpg": "image/jpeg", ".webp": "image/webp", ".woff2": "font/woff2"}.get(f.suffix, "application/octet-stream")
                 return self.send(200, f.read_bytes(), ctype, {"Cache-Control": "public, max-age=86400"})
             return self.send(404, "Not found", "text/plain")
         if path.startswith("/lists/file/"):
