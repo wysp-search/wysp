@@ -573,10 +573,9 @@ def about_html(cfg=None, school=False):
 </article>"""
 
 
-def try_it_html(links):
-    return f"""<h3>Try it</h3>
-<form class="sbox" action="/search" method="get" role="search">{token_input()}
-<input name="q" placeholder="Search the web privately" aria-label="Search" autocomplete="off"><button>Search</button></form>
+def more_links_html(links):
+    # Just links: the search bar at the top of the page is enough.
+    return f"""<h3>More about {e(SITE_NAME)}</h3>
 <p>{" · ".join(f'<a href="{h}">{t}</a>' for h, t in links)}</p>"""
 
 
@@ -611,7 +610,7 @@ def ad_free_html():
 <p>We believe knowledge should be freely accessible and unbiased for those who seek it. {n} is being set up as a nonprofit, and its code is <a href="https://github.com/wysp-search/wysp" rel="noopener">open source</a>, so anyone can check how results are ordered.</p>
 <h3>Searches to start with</h3>
 <p>{ex("how do volcanoes form")} · {ex("history of the telephone")} · {ex("easy bread recipe")}</p>
-{try_it_html([("/default", f"Make {n} your default search engine"), ("/for-schools", f"{n} for schools"), ("/no-ai-search", "Search without AI answers")])}
+{more_links_html([("/default", f"Make {n} your default search engine"), ("/for-schools", f"{n} for schools"), ("/no-ai-search", "Search without AI answers")])}
 </article>"""
 
 
@@ -635,7 +634,7 @@ def no_ai_html():
 <p>Pages you open from {n} may have been written with AI. We can't always tell, but you can report a bad result under any link.</p>
 <h3>Good for schoolwork</h3>
 <p>Students read the sources themselves, and each result has a ready-made MLA or APA citation. Schools can use {n} free, with SafeSearch locked on.</p>
-{try_it_html([("/default", f"Make {n} your default search engine"), ("/for-schools", f"{n} for schools"), ("/ad-free-search", "Ad-free search")])}
+{more_links_html([("/default", f"Make {n} your default search engine"), ("/for-schools", f"{n} for schools"), ("/ad-free-search", "Ad-free search")])}
 </article>"""
 
 

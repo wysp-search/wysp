@@ -82,6 +82,8 @@ class Smoke(unittest.TestCase):
         # A search engine took a short page full of "No ..." lines for an empty results page
         page = self.get("/ad-free-search")[1].split("<main>")[1].split("</main>")[0]
         self.assertNotIn("<b>No ", page)
+        for path in ("/ad-free-search", "/no-ai-search"):
+            self.assertEqual(self.get(path)[1].count('role="search"'), 1)      # one search bar, at the top
         self.assertGreater(len(html.unescape(page).split()), 400)
         home = self.get("/")[1]
         self.assertIn('"@type": "WebSite", "name": "Wysp"', home)
