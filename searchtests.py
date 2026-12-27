@@ -611,7 +611,7 @@ def run_tab(server, cfg, case, band, school, safe, filt, paid):
         rows = [{"title": it["title"], "url": it["page"], "text": it.get("desc", ""), "site": it.get("site", "")} for it in items]
     elif tab == "books":
         page = server.extra_tab_html(q, "books", cfg, 1, school, filt, safe)
-        rows = [{"title": m, "url": "", "text": "", "site": ""} for m in re.findall(r'<h3 class="rt"><a [^>]*title="([^"]*)"', page)]
+        rows = [{"title": html.unescape(m), "url": "", "text": "", "site": ""} for m in re.findall(r'<h3 class="rt"><a [^>]*title="([^"]*)"', page)]
         if rows and "Read online" not in page:
             problems.append("no book has a Read online link")
         parts = [r["title"] for r in rows if re.search(r"(?i)/(?:chapter|introduction|preface|book|part)\b", r["title"])]
@@ -643,7 +643,8 @@ def run_tab(server, cfg, case, band, school, safe, filt, paid):
         bad = [_host(u) for u, ok_ in zip(thumbs, res) if not ok_]
         if len(bad) > 2:
             problems.append(f"{len(bad)} of the first {len(thumbs)} pictures didn't load (from {', '.join(sorted(set(bad)))})")
-        off = [it["title"][:50] for it in items[:12] if server.match_strength(words, it["title"], it.get("desc", "")) < (1.0 if len(words) <= 2 else 0.67)]
+        pw = server.topic_words(server.media_query(q)) or words     # "wwe results": the pictures need only "wwe"
+        off = [it["title"][:50] for it in items[:12] if server.match_strength(pw, it["title"], it.get("desc", "")) < (1.0 if len(pw) <= 2 else 0.67)]
         if len(off) > 3:
             problems.append(f"{len(off)} of the first 12 pictures don't match every word, e.g. {off[0]}")
     if school:
@@ -748,6 +749,52 @@ def changes_text(rep):
     return "\n".join(out)
 
 
+def _own_marginalia_key(server):
+    try:
+        return server.optional_key("marginalia")
+    except Exception:
+        return ""
+
+
+RECHECK_MAX = 30           # skipped searches tried again at the end of a full run
+RECHECK_WAIT = 20 * 60     # at most this long waiting, in all, for Marginalia to finish resting
+
+
+def recheck_skipped(server, cfg, rows, paid, log=print):
+    """Marginalia's shared key is often busy, and each busy answer makes Wysp rest it for a while, so a whole
+    stretch of searches gets skipped. At the end of a full run, try those searches again, one by one, each
+    after Marginalia's rest is over. A search that passes now counts as passed; one that fails although
+    Marginalia answered is a real failure. Returns {"tried", "passed", "failed"}."""
+    import opensources
+    todo = [r for r in rows if r.get("skipped")][:RECHECK_MAX]
+    if not todo:
+        return {}
+    by_key = {_key(c): c for c in CASES}
+    waited, out = 0.0, {"tried": 0, "passed": 0, "failed": 0}
+    for r in todo:
+        rest = opensources.marginalia_resting()
+        if rest > 0:
+            if waited + rest > RECHECK_WAIT:
+                break
+            time.sleep(rest + 1)
+            waited += rest + 1
+        case = by_key.get(_key(r))
+        if not case:
+            continue
+        try:
+            problems, top, failed = run_case(server, cfg, case, paid)
+        except Exception as ex:
+            problems, top, failed = [f"the search crashed ({type(ex).__name__}: {str(ex)[:100]})"], [], []
+        out["tried"] += 1
+        if "marginalia" in failed and problems and all(p.startswith(WEB_NEEDED) for p in problems):
+            continue          # Marginalia was busy again: it stays skipped
+        r.update(ok=not problems, skipped=False, problems=problems, top=top, rechecked=True)
+        out["passed" if not problems else "failed"] += 1
+        log(f"[recheck] {'PASS' if not problems else 'FAIL'}  {case['q']}")
+        time.sleep(PAUSE)
+    return out
+
+
 def run(full=False, log=print, mode="", auto=False):
     """Run the tests and save the report. Returns the report, or None if a run is already going."""
     if not _running.acquire(blocking=False):
@@ -762,6 +809,8 @@ def run(full=False, log=print, mode="", auto=False):
             import server
         cfg = server.load_config()
         getattr(server, "SOURCE_ERRORS", {}).clear()
+        import opensources
+        marg0 = dict(opensources.MARG_STATS)
         paid = not full
         mojeek_left = MOJEEK_BUDGET if full and mode == "all_mojeek" and "mojeek" in cfg.get("sources", []) else 0
         cfg_mojeek = dict(cfg, sources=[s for s in cfg.get("sources", []) if s != "brave"])
@@ -801,6 +850,7 @@ def run(full=False, log=print, mode="", auto=False):
             log(f"[{k + 1}/{len(idx)}] {'PASS' if not problems else 'FAIL'}  {case['q']}" + ("".join(f"\n        - {p}" for p in problems)))
             _write_progress(k + 1, len(idx))
             time.sleep(PAUSE * (3 if full else 1))     # a full run is long: go gently on Wikipedia and the other free sources
+        rechecked = recheck_skipped(server, cfg, rows, paid, log) if full else {}
         report = {"when": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "version": server.WYSP_VERSION,
                   "mode": (f"all searches, free sources, with {used_mojeek} of up to {MOJEEK_BUDGET} web checks done with Mojeek" if full and mode == "all_mojeek" else
                            "all searches, free sources only (no Brave or Mojeek)" if full else
@@ -808,7 +858,9 @@ def run(full=False, log=print, mode="", auto=False):
                            f"quick, {len(idx)} searches with every source"),
                   "seconds": round(time.time() - started), "total": sum(not r.get("skipped") for r in rows),
                   "passed": sum(r["ok"] for r in rows), "skipped": sum(bool(r.get("skipped")) for r in rows),
-                  "sources_down": sources_down, "rows": rows,
+                  "sources_down": sources_down, "rows": rows, "rechecked": rechecked,
+                  "marginalia": dict({k: opensources.MARG_STATS[k] - marg0.get(k, 0) for k in opensources.MARG_STATS},
+                                     own_key=bool(_own_marginalia_key(server))),
                   "source_errors": {server.SOURCE_LABELS.get(k, k): v for k, v in getattr(server, "SOURCE_ERRORS", {}).items()}}
         if auto:
             report["mode"] = "nightly: " + report["mode"]
@@ -855,6 +907,16 @@ def report_text(rep):
     if rep.get("skipped"):
         out.append(f"Skipped {rep['skipped']} that need ordinary web pages, because Marginalia (the free web index) didn't answer: "
                    + "; ".join(r["q"] for r in rep["rows"] if r.get("skipped")))
+    rc = rep.get("rechecked") or {}
+    if rc.get("tried"):
+        out.append(f"Tried {rc['tried']} skipped searches again at the end, after Marginalia's rest: {rc['passed']} passed, "
+                   f"{rc['failed']} failed with Marginalia answering, {rc['tried'] - rc['passed'] - rc['failed']} still skipped (busy again).")
+    mg = rep.get("marginalia") or {}
+    if any(mg.get(k) for k in ("ok", "busy", "errors", "resting")):
+        out.append(f"Marginalia during the run: answered {mg.get('ok', 0)}x, said it was busy {mg.get('busy', 0)}x, other errors "
+                   f"{mg.get('errors', 0)}x, skipped while resting {mg.get('resting', 0)}x."
+                   + ("" if mg.get("own_key") else " Busy answers come from the shared \u201cpublic\u201d key; a free key of Wysp's own "
+                      "(pasted under API keys) would stop most of them."))
     if rep.get("sources_down"):
         errs = rep.get("source_errors") or {}
         out.append("Sources that didn't answer: " + ", ".join(f"{k} ({v}x" + (f", last: {errs[k]}" if errs.get(k) else "") + ")"

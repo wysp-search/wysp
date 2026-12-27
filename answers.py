@@ -2015,6 +2015,35 @@ def numbers_in(text, years=False):
     return out
 
 
+def count_sentences(qa, text, limit=400):
+    """Every sentence of an article that states a count of the asked thing ("206 separate bones"), for backing."""
+    need = re.compile(rf"(?i){qa['need']}") if qa.get("kind") == "count" and qa.get("need") else None
+    if not need:
+        return []
+    return [s for s in sentences(text)[:limit] if len(s) <= 420 and need.search(s)]
+
+
+def counted_noun(qa):
+    """The counted thing's article name: "how many bones are in the human body" -> "Bone"."""
+    m = re.match(r"(?i)\s*how many ([a-z]+)", qa.get("q", ""))
+    if not m or qa.get("kind") != "count":
+        return ""
+    w = m.group(1).lower()
+    w = w[:-3] + "y" if w.endswith("ies") else w[:-2] if w.endswith(("ches", "shes", "sses", "xes")) else w[:-1] if w.endswith("s") and not w.endswith("ss") else w
+    return w[:1].upper() + w[1:]
+
+
+def counts_agree(qa, a, b):
+    """True when two sentences give the same count of the asked thing: only the numbers right before the
+    counted word are compared ("270 bones at birth ... 206 bones" and "a total of 206 separate bones")."""
+    need = re.compile(rf"(?i){qa['need']}") if qa.get("need") else None
+    if not need:
+        return False
+    span = lambda t: " ".join(m.group(0) for m in need.finditer(t or ""))
+    sa, sb = span(a), span(b)
+    return bool(sa and sb) and numbers_agree(sa, sb)
+
+
 def numbers_agree(a, b, years=False):
     """True when two texts state the same number (equal, or within 2% for measurements given to different precision)."""
     na, nb = numbers_in(a, years), numbers_in(b, years)

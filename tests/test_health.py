@@ -36,6 +36,29 @@ class PaidPacing(unittest.TestCase):
         self.assertEqual(C.paced_cap({"daily_caps": {"youtube": 95}, "monthly_caps": {"youtube": 0}}, "youtube", {}, dt.date(2026, 12, 3)), 95)
 
 
+class MarginaliaRest(unittest.TestCase):
+    def test_busy_rest_grows_and_resets(self):
+        import urllib.error
+        from unittest import mock
+        import opensources as O
+        busy = urllib.error.HTTPError("u", 503, "busy", {}, None)
+        O._marg_pause[0], O._marg_busy[0] = 0.0, 0
+        with mock.patch.object(O, "_json", side_effect=busy):
+            with self.assertRaises(urllib.error.HTTPError):
+                O.web_marginalia("tomatoes", 1, 10, "strict", "", "ua")
+            self.assertAlmostEqual(O.marginalia_resting(), 60, delta=2)
+            with self.assertRaises(O.Resting):
+                O.web_marginalia("tomatoes", 1, 10, "strict", "", "ua")
+            O._marg_pause[0] = 0.0
+            with self.assertRaises(urllib.error.HTTPError):
+                O.web_marginalia("tomatoes", 1, 10, "strict", "", "ua")
+            self.assertAlmostEqual(O.marginalia_resting(), 120, delta=2)
+        O._marg_pause[0] = 0.0
+        with mock.patch.object(O, "_json", return_value={"results": [{"url": "https://a.example/", "title": "A"}]}):
+            self.assertEqual(len(O.web_marginalia("tomatoes", 1, 10, "strict", "", "ua")), 1)
+        self.assertEqual(O._marg_busy[0], 0)
+
+
 class Rests(unittest.TestCase):
     def test_gdelt_pause_grows_to_six_hours(self):
         self.assertEqual(opensources.gdelt_pause(1), 300)

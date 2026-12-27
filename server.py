@@ -96,7 +96,7 @@ from answerbox import how_answer, prefetch_quote, quoted_answer
 from results import (
     ANSWER_REASONS, DISC_KINDS, EXTRA_LIMIT, LATE_FAST, _late_pool, business_card, discover_html,
     extra_cards, extra_tab_html, follow_quote, img_filters, late_answer_job, late_json, late_slot,
-    lists_html, local_query, media_html, media_search, mix_rows, mix_start, places_panel, related_bits,
+    lists_html, local_query, media_html, media_query, media_search, mix_rows, mix_start, places_panel, related_bits,
     related_html, report_answer_html, results_html, search_tools_html, tabs_html, warm_discover,
 )
 from jobs import auto_tests_loop, linkcheck_loop, tryask_refresh
