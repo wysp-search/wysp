@@ -27,6 +27,8 @@ class PageFrame(unittest.TestCase):
     def test_holiday_logo_only_in_season(self):
         self.assertIsNotNone(pagekit.seasonal_logo(dt.date(2026, 12, 15)))
         self.assertIsNone(pagekit.seasonal_logo(dt.date(2026, 7, 4)))
+        self.assertIsNotNone(pagekit.seasonal_logo(dt.date(2027, 12, 1)))
+        self.assertIsNone(pagekit.seasonal_logo(dt.date(2027, 1, 1)))       # the normal logo is back on Jan 1
 
 
 class ToolCards(unittest.TestCase):

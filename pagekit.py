@@ -265,7 +265,7 @@ SEASONAL_LOGOS = [
     # drawn from static/art/xmas-letters-mask.png in each theme's text colour (see .xm-hand in style.css).
     # "bulbs" gives each bulb's colour in order (r, y, b, g); positions are in style.css (.xm-b0 ...).
     {"image": "art/xmas-dark.png", "image_light": "art/xmas-light.png", "lights": "art/xmas-lights.png",
-     "start": "12-01", "end": "01-06", "alt": "Wysp, wrapped in hand-drawn holiday lights", "bulbs": "ygryrrybrbybggrbbyyrbggbgry"},
+     "start": "12-01", "end": "12-31", "alt": "Wysp, wrapped in hand-drawn holiday lights", "bulbs": "ygryrrybrbybggrbbyyrbggbgry"},
 ]
 
 

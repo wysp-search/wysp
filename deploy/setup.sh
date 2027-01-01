@@ -136,6 +136,8 @@ After=network-online.target
 User=wysp
 WorkingDirectory=$APP
 EnvironmentFile=/etc/wysp.env
+# Fewer separate memory areas for Wysp's many threads, so freed memory is used again on the small server.
+Environment=MALLOC_ARENA_MAX=2
 ExecStart=/usr/bin/python3 $APP/server.py
 Restart=always
 NoNewPrivileges=true

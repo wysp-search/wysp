@@ -84,7 +84,7 @@ from guard import (
 )
 from ranking import OFFICIAL_SITES, _site_in, business_words, match_strength, topic_words
 from websources import SOURCES, name_only, panel_for, spelling_doubt, wiki_title_fits
-from blend import WHEN_LABEL, blended_search, osw, paid_skip, parse_ops, suggest_for_index
+from blend import SOURCE_ERRORS, WHEN_LABEL, blended_search, osw, paid_skip, parse_ops, suggest_for_index
 from trees import tree_link
 from pagekit import (
     COMMUNITY_FACTS_PATH, REPORT_REASONS, TAB_LABELS, TEACHER_HOSTS, WDFACTS_PATH, _read_list, _zone,
@@ -839,6 +839,13 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, "Not found", "text/plain")
 
 
+class WyspServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A visitor who leaves before the page is ready isn't an error; those filled the journal with tracebacks."""
+        if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            super().handle_error(request, client_address)
+
+
 def main():
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "8080"))
@@ -858,10 +865,12 @@ def main():
         speed.flush()
         sys.exit(0)
     signal.signal(signal.SIGTERM, _stop)
+    import faulthandler      # "systemctl kill -s USR1 --kill-whom=main wysp" writes what every thread is doing to the journal (code lines only)
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
     threading.Thread(target=tryask_refresh, daemon=True).start()
     threading.Thread(target=auto_tests_loop, daemon=True).start()
     threading.Thread(target=linkcheck_loop, daemon=True).start()
-    ThreadingHTTPServer((host, port), Handler).serve_forever()
+    WyspServer((host, port), Handler).serve_forever()
 
 
 if __name__ == "__main__":
