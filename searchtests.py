@@ -555,7 +555,7 @@ def run_case(server, cfg, case, paid):
     if case["places"] and 'class="places' not in places_h:
         problems.append("no list of nearby places")
     if not used:
-        problems.append("no search source answered")
+        problems.append(NO_SOURCE)
     elif not top and not want and not (case["places"] and 'class="places' in places_h):
         problems.append("no results" if paid else
                         f"no results from the free sources ({', '.join(sorted(used)) or 'none answered'}); Brave or Mojeek would be needed")      # a near-me search is answered by the places list even when no web source has pages
@@ -795,6 +795,39 @@ def recheck_skipped(server, cfg, rows, paid, log=print):
     return out
 
 
+NO_SOURCE = "no search source answered"
+OUTAGE_MIN = 5             # this many searches with no source at all is Wysp's own trouble, not theirs
+OUTAGE_WAIT = 60           # let it clear before trying them again
+OUTAGE_RECHECK_MAX = 120
+
+
+def recheck_outage(server, cfg, rows, paid, log=print):
+    """Jan 1, 2027: for a stretch of the nightly run not one source was reached in time, so 95 healthy searches
+    were listed as newly broken. Every one of those is tried once more at the end. The report always says it
+    happened and when, also when they all pass the second time. Returns {} or what it found."""
+    hit = [r for r in rows if NO_SOURCE in r["problems"]]
+    if len(hit) < OUTAGE_MIN:
+        return {}
+    out = {"n": len(hit), "first": hit[0].get("at", ""), "last": hit[-1].get("at", ""), "tried": 0, "passed": 0}
+    by_key = {_key(c): c for c in CASES}
+    time.sleep(OUTAGE_WAIT)
+    for r in hit[:OUTAGE_RECHECK_MAX]:
+        case = by_key.get(_key(r))
+        if not case:
+            continue
+        try:
+            problems, top, failed = run_case(server, cfg, case, paid)
+        except Exception as ex:
+            problems, top, failed = [f"the search crashed ({type(ex).__name__}: {str(ex)[:100]})"], [], []
+        skipped = bool(problems and "marginalia" in failed and all(p.startswith(WEB_NEEDED) for p in problems))
+        out["tried"] += 1
+        out["passed"] += not problems
+        r.update(ok=not problems, skipped=skipped, problems=problems, top=top, rechecked=True)
+        log(f"[outage recheck] {'PASS' if not problems else 'SKIP' if skipped else 'FAIL'}  {case['q']}")
+        time.sleep(PAUSE * 3)
+    return out
+
+
 def run(full=False, log=print, mode="", auto=False):
     """Run the tests and save the report. Returns the report, or None if a run is already going."""
     if not _running.acquire(blocking=False):
@@ -846,10 +879,12 @@ def run(full=False, log=print, mode="", auto=False):
             skipped = bool(full and problems and "marginalia" in failed and "(also checked with Mojeek)" not in problems[0]
                            and all(p.startswith(WEB_NEEDED) for p in problems))
             rows.append({"q": case["q"], "cat": case["cat"], "band": case["band"], "city": case["city"], "tab": case.get("tab", ""),
-                         "ok": not problems, "skipped": skipped, "problems": problems, "top": top})
+                         "ok": not problems, "skipped": skipped, "problems": problems, "top": top,
+                         "at": time.strftime("%H:%M", time.gmtime())})
             log(f"[{k + 1}/{len(idx)}] {'PASS' if not problems else 'FAIL'}  {case['q']}" + ("".join(f"\n        - {p}" for p in problems)))
             _write_progress(k + 1, len(idx))
             time.sleep(PAUSE * (3 if full else 1))     # a full run is long: go gently on Wikipedia and the other free sources
+        outage = recheck_outage(server, cfg, rows, paid, log) if full else {}
         rechecked = recheck_skipped(server, cfg, rows, paid, log) if full else {}
         report = {"when": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), "version": server.WYSP_VERSION,
                   "mode": (f"all searches, free sources, with {used_mojeek} of up to {MOJEEK_BUDGET} web checks done with Mojeek" if full and mode == "all_mojeek" else
@@ -858,7 +893,7 @@ def run(full=False, log=print, mode="", auto=False):
                            f"quick, {len(idx)} searches with every source"),
                   "seconds": round(time.time() - started), "total": sum(not r.get("skipped") for r in rows),
                   "passed": sum(r["ok"] for r in rows), "skipped": sum(bool(r.get("skipped")) for r in rows),
-                  "sources_down": sources_down, "rows": rows, "rechecked": rechecked,
+                  "sources_down": sources_down, "rows": rows, "rechecked": rechecked, "outage": outage,
                   "marginalia": dict({k: opensources.MARG_STATS[k] - marg0.get(k, 0) for k in opensources.MARG_STATS},
                                      own_key=bool(_own_marginalia_key(server))),
                   "source_errors": {server.SOURCE_LABELS.get(k, k): v for k, v in getattr(server, "SOURCE_ERRORS", {}).items()}}
@@ -902,6 +937,10 @@ def report_text(rep):
     if not rep:
         return ""
     out = [f"Wysp search tests, {rep['when']}, version {rep['version']}, {rep['mode']}: {rep['passed']} of {rep['total']} passed."]
+    og = rep.get("outage") or {}
+    if og:
+        out.append(f"WYSP TROUBLE: {og['n']} searches got no source at all between {og['first']} and {og['last']} UTC, so Wysp itself was "
+                   f"overloaded or offline then (visitors would have noticed too). Tried {og['tried']} of them again after the run: {og['passed']} passed.")
     if rep.get("changes"):
         out.append(changes_text(rep))
     if rep.get("skipped"):

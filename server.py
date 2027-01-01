@@ -84,7 +84,7 @@ from guard import (
 )
 from ranking import OFFICIAL_SITES, _site_in, business_words, match_strength, topic_words
 from websources import SOURCES, name_only, panel_for, spelling_doubt, wiki_title_fits
-from blend import WHEN_LABEL, blended_search, osw, paid_skip, parse_ops, suggest_for_index
+from blend import SOURCE_ERRORS, WHEN_LABEL, blended_search, osw, paid_skip, parse_ops, suggest_for_index
 from trees import tree_link
 from pagekit import (
     COMMUNITY_FACTS_PATH, REPORT_REASONS, TAB_LABELS, TEACHER_HOSTS, WDFACTS_PATH, _read_list, _zone,
@@ -858,6 +858,8 @@ def main():
         speed.flush()
         sys.exit(0)
     signal.signal(signal.SIGTERM, _stop)
+    import faulthandler      # "systemctl kill -s USR1 --kill-whom=main wysp" writes what every thread is doing to the journal (code lines only)
+    faulthandler.register(signal.SIGUSR1, all_threads=True)
     threading.Thread(target=tryask_refresh, daemon=True).start()
     threading.Thread(target=auto_tests_loop, daemon=True).start()
     threading.Thread(target=linkcheck_loop, daemon=True).start()

@@ -26,8 +26,8 @@ import places
 import quick
 import speed
 from core import (
-    BANDS, BAND_LABELS, DEFAULT_CONFIG, NotConfigured, SOURCE_LABELS, TIMEOUT, UA, WYSP_VERSION,
-    _cache, _cache_lock, _pool, _quiet, api_key, blocked_domains_for, blocked_word, cached_call, e,
+    BANDS, BAND_LABELS, BUSY, DEFAULT_CONFIG, NotConfigured, SOURCE_LABELS, TIMEOUT, UA, WYSP_VERSION,
+    _cache, _cache_lock, _media_pool, _mix_pool, _pool, _quiet, api_key, blocked_domains_for, blocked_word, cached_call, e,
     error_reason, gdelt_record, host_blocked, load_config, optional_key, read_domain_files, speed_name,
     spend,
 )
@@ -236,6 +236,7 @@ class DiscoverPending(Exception):
 
 
 _disc_inflight, _disc_lock = {}, threading.Lock()
+_disc_pool = cf.ThreadPoolExecutor(max_workers=4, thread_name_prefix="discover")   # slow catalogs; these jobs always run to the end
 
 
 def disc_get(key, today, fn, ttl, part):
@@ -259,7 +260,7 @@ def disc_get(key, today, fn, ttl, part):
                 finally:
                     with _disc_lock:
                         _disc_inflight.pop(ck, None)
-            fut = _disc_inflight[ck] = _pool.submit(job)
+            fut = _disc_inflight[ck] = _disc_pool.submit(job)
     try:
         return fut.result(timeout=3.5 if part else 12)
     except cf.TimeoutError:
@@ -741,12 +742,12 @@ def mix_start(q, cfg, band, school, safe):
         return {}          # a business's hours don't need picture, video or news rows (for example, council-meeting videos)
     futs = {}
     if cfg.get("images", True):
-        futs["images"] = _pool.submit(media_search, q, "images", 1, cfg, band, school, False, safe, {})
+        futs["images"] = _mix_pool.submit(media_search, q, "images", 1, cfg, band, school, False, safe, {})
     if cfg.get("videos", True):
-        futs["videos"] = _pool.submit(media_search, q, "videos", 1, cfg, band, school, False, safe, {})
+        futs["videos"] = _mix_pool.submit(media_search, q, "videos", 1, cfg, band, school, False, safe, {})
     if cfg.get("news", True) and band != "k5":
         feeds = tuple((f["name"], f["url"]) for f in cfg.get("news_feeds") or DEFAULT_CONFIG["news_feeds"])
-        futs["news"] = _pool.submit(cached_call, "mixnews", _mix_news, (q, feeds), 600)
+        futs["news"] = _mix_pool.submit(cached_call, "mixnews", _mix_news, (q, feeds), 600)
     return futs
 
 
@@ -933,7 +934,7 @@ def late_answer_job(req_vars, q, kept, band, cfg, filt, school, wiki):
     for k, v in req_vars.items():
         setattr(_req, k, v)
     t0 = time.time()
-    extra_f = _pool.submit(extra_cards, q, band, cfg, filt, school)
+    extra_f = _mix_pool.submit(extra_cards, q, band, cfg, filt, school)
     answer_h = ""
     try:
         answer_h = quoted_answer(q, kept, band, cfg, filt)
@@ -1237,7 +1238,7 @@ def media_search(q, kind, page_no, cfg, band, school=False, paid=True, safe="str
         order = ["Brave", "YouTube", "NASA", "Internet Archive", "Wikimedia Commons", "PeerTube"]
     # Paid or capped sources are cached for a day (YouTube allows up to 30); Brave's terms allow none.
     ttl = {"Brave": 0, "YouTube": 86400, "Library of Congress": 86400, "Harvard Art Museums": 86400, "Rijksmuseum": 86400}
-    futures = {_pool.submit(cached_call, f"{kind}:{name}", fn, args, ttl.get(name, 3600)): name
+    futures = {_media_pool.submit(cached_call, f"{kind}:{name}", fn, args, ttl.get(name, 3600)): name
                for name, (fn, args) in jobs.items()}
     done, not_done = cf.wait(futures, timeout=TIMEOUT + 0.5)
     # On Videos and Audio the Internet Archive is often the main free
@@ -1250,6 +1251,9 @@ def media_search(q, kind, page_no, cfg, band, school=False, paid=True, safe="str
             done, not_done = done | more, not_done - more
     got, failed = {}, [futures[f] for f in not_done if futures[f] not in QUIET_SOURCES]
     for f in not_done:
+        if f.cancel():       # still in line for a free thread: not the source's fault, and nobody needs it now
+            SOURCE_ERRORS[futures[f]] = BUSY
+            continue
         SOURCE_ERRORS[futures[f]] = f"slower than {TIMEOUT + 0.5:g} s"
         speed.over_limit(speed_name(f"{kind}:{futures[f]}"))
     for f in done:

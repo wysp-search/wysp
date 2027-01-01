@@ -18,7 +18,7 @@ import learnindex
 import quick
 import speed
 from core import (
-    DEFAULT_CONFIG, NotConfigured, SOURCE_CACHE_MAX, TIMEOUT, TOOL_WORDS, _get_json, _pool,
+    BUSY, DEFAULT_CONFIG, NotConfigured, SOURCE_CACHE_MAX, TIMEOUT, TOOL_WORDS, _get_json, _local_pool, _pool,
     cached_call, error_reason, speed_name,
 )
 from guard import PAID_SOURCES, _req, held_back
@@ -320,11 +320,12 @@ def blended_search(q, page, cfg, safe, band, paid=True, region="", when=""):
         ttl = 86400 if name == "loc" else min(int(cfg.get("cache_seconds", 0)), SOURCE_CACHE_MAX.get(name, 10 ** 9))
         sq = qn if name in OPERATOR_SOURCES or name == "wikipedia" else " ".join(ops["plain"].lower().split()) or qn
         if name == "school_index":
-            futures[_pool.submit(src_school_index, ops["plain"] or q, page, n, safe, band, cfg)] = name
+            futures[_local_pool.submit(src_school_index, ops["plain"] or q, page, n, safe, band, cfg)] = name
         elif name in DATED_SOURCES:
             futures[_pool.submit(cached_call, name, SOURCES[name], (sq, page, n, safe, band, region, when), ttl)] = name
         else:
-            futures[_pool.submit(cached_call, name, SOURCES[name], (sq, page, n, safe, band, region), ttl)] = name
+            pool = _local_pool if name == "learn" else _pool
+            futures[pool.submit(cached_call, name, SOURCES[name], (sq, page, n, safe, band, region), ttl)] = name
     if late_paid:
         t0 = time.time()
         free_done, _ = cf.wait(futures, timeout=FREE_FIRST_WAIT)
@@ -345,6 +346,9 @@ def blended_search(q, page, cfg, safe, band, paid=True, region="", when=""):
     failed = [futures[f] for f in not_done if futures[f] not in QUIET_SOURCES]
     _req.quiet_failed = [futures[f] for f in not_done if futures[f] in QUIET_SOURCES]   # for the search tests only
     for f in not_done:
+        if f.cancel():       # still in line for a free thread: not the source's fault, and nobody needs it now
+            SOURCE_ERRORS[futures[f]] = BUSY
+            continue
         SOURCE_ERRORS[futures[f]] = f"slower than {TIMEOUT:g} s"
         speed.over_limit(speed_name(futures[f]))
     per_source = {}

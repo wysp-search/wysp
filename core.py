@@ -9,6 +9,7 @@ import html
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -27,7 +28,7 @@ CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", HERE / "config.json"))
 REPORTS_PATH = Path(os.environ.get("REPORTS_PATH", HERE / "reports.jsonl"))
 SCHOOL_INDEX_PATH = HERE / "school_index.json"
 STATIC = HERE / "static"
-WYSP_VERSION = "2026-12-27c"
+WYSP_VERSION = "2027-01-01a"
 students.VERSION = WYSP_VERSION
 skills.VERSION = WYSP_VERSION
 todaypage.VERSION = WYSP_VERSION
@@ -147,7 +148,7 @@ DEFAULT_CONFIG = {
     "mix_all": True,                # rows of images, videos and top stories between results on All (free sources only)
     "suggest": True,                # suggestions as you type (our list plus Wikipedia titles; nothing written down)
     "ip_location": True,            # guess a rough town from the visitor's connection (local DB-IP file, never stored)
-    "seasonal_logos": True,         # e.g. the holiday-lights logo, Dec 1 to Jan 6
+    "seasonal_logos": True,         # e.g. the holiday-lights logo, Dec 1 to 31
     "cite": True,                   # "Cite" (MLA and APA) under each result
     "news_feeds": [
         {"name": "NPR", "url": "https://feeds.npr.org/1001/rss.xml"},
@@ -536,7 +537,45 @@ def cached_call(name, fn, args, ttl):
     return res
 
 
-_pool = cf.ThreadPoolExecutor(max_workers=16)
+class PoolBusy(RuntimeError):
+    """Wysp itself had too much going on; says nothing about the source."""
+
+
+BUSY = "Wysp was too busy to ask it (its work queue was full)"
+MAX_QUEUE = 3.0      # seconds a job may wait for a free thread; the page that asked has stopped waiting by then
+
+
+class WorkPool(cf.ThreadPoolExecutor):
+    """A thread pool that drops jobs nobody is waiting for any more. Jan 1, 2027 nightly run: every kind of
+    background work shared one 16-thread pool, and work for pages already sent kept its place in line. Once the
+    line was longer than a page's time limit, no search got a source in time (even "2+2"), until it cleared."""
+
+    def submit(self, fn, /, *args, **kwargs):
+        queued = time.monotonic()
+
+        def job():
+            if time.monotonic() - queued > MAX_QUEUE:
+                self._dropped()
+                raise PoolBusy(BUSY)
+            return fn(*args, **kwargs)
+        return super().submit(job)
+
+    def _dropped(self):
+        """A line in the journal, at most one a minute, so an overload can be seen afterwards (no search words)."""
+        self.dropped = getattr(self, "dropped", 0) + 1
+        now = time.monotonic()
+        if now - getattr(self, "said", -60) >= 60:
+            self.said = now
+            print(f"overload: the {self._thread_name_prefix} pool has dropped {self.dropped} jobs that waited over {MAX_QUEUE:g} s "
+                  f"since the restart; {self._work_queue.qsize()} still in line", file=sys.stderr, flush=True)
+
+
+# Separate pools, so a rush of one kind of work can't hold up the web results. A job may wait for jobs in a pool
+# listed below its own, never in its own or one above.
+_mix_pool = WorkPool(max_workers=12, thread_name_prefix="mix")         # picture/video rows and extra cards on All (they wait for the pools below)
+_media_pool = WorkPool(max_workers=16, thread_name_prefix="media")    # Images, Videos and Audio sources
+_pool = WorkPool(max_workers=16, thread_name_prefix="search")         # web sources and everything else a page waits for
+_local_pool = WorkPool(max_workers=4, thread_name_prefix="local")     # the Wysp index and trusted picks: on this server, no network
 
 
 def error_reason(ex):
