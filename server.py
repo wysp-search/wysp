@@ -80,7 +80,7 @@ from core import (
 )
 from guard import (
     BOT_UA, NOJS_FREE_PAID, PAID_NOTES, PAID_SOURCES, _req, held_back, paid_budget_half_spent,
-    paid_used_today, take_paid_slot, token_ok, too_many_searches, visitor_id,
+    paid_used_today, take_paid_slot, token_input, token_ok, too_many_searches, visitor_id, needs_check,
 )
 from ranking import OFFICIAL_SITES, _site_in, business_words, match_strength, topic_words
 from websources import SOURCES, name_only, panel_for, spelling_doubt, wiki_title_fits
@@ -156,6 +156,9 @@ class Handler(BaseHTTPRequestHandler):
             headers["Permissions-Policy"] = headers["Permissions-Policy"].replace("geolocation=(self)", "geolocation=()")
         for k, v in headers.items():
             self.send_header(k, v)
+        if getattr(self, "_ok_cookie", False):
+            self.send_header("Set-Cookie", "ok=1; Path=/; Max-Age=2592000; SameSite=Lax; Secure; HttpOnly")
+            self._ok_cookie = False
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -197,6 +200,12 @@ class Handler(BaseHTTPRequestHandler):
         if not take_paid_slot(_req.vid, cfg):
             return False, "limit"
         return True, ""
+
+    def from_own_page(self):
+        """True when this request follows a link on one of Wysp's own pages."""
+        if self.headers.get("Sec-Fetch-Site"):
+            return self.headers.get("Sec-Fetch-Site") == "same-origin"
+        return (urllib.parse.urlsplit(self.headers.get("Referer", "")).hostname or "") == self.host()
 
     def visitor_zone(self, prefs):
         m = re.search(r"(?:^|;\s*)tz=([A-Za-z_]+(?:/[A-Za-z0-9_+-]+){0,2})", self.headers.get("Cookie", ""))
@@ -553,6 +562,13 @@ class Handler(BaseHTTPRequestHandler):
             title = f"{q} - {SITE_NAME}"
             safe = "strict" if cfg["safe_search_locked"] else prefs.get("safe", "strict")
             filt = cfg["school_filter"] and safe != "off"
+            if not self.school_address():
+                form_ok = token_ok(_req.vid, qs.get("k", [""])[0])
+                if needs_check(self.headers.get("Cookie", ""), form_ok, self.from_own_page()):
+                    held_back["check"] = held_back.get("check", 0) + 1
+                    return self.send(429, pg("One quick step", check_html(qs), q), extra={"Retry-After": "60", "Cache-Control": "no-store"})
+                if form_ok and qs.get("ok", [""])[0] == "1":      # pressed the button: don't ask this browser again
+                    self._ok_cookie = True
             if not self.school_address() and too_many_searches(_req.vid):    # a whole class shares one connection
                 held_back["too_fast"] = held_back.get("too_fast", 0) + 1
                 return self.send(429, pg("Slow down", '<p class="notice">Too many searches in a minute. Please wait a moment and try again.</p>', q),
@@ -839,6 +855,16 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, "Not found", "text/plain")
 
 
+def check_html(qs):
+    """The page a search without the script cookie gets first (see guard.needs_check). Scripts skip it by themselves."""
+    keep = "".join(f'<input type="hidden" name="{e(k[:20])}" value="{e(v[0][:300])}">' for k, v in list(qs.items())[:20] if k not in ("k", "ok"))
+    return (f'<article class="prose"><h2>One quick step</h2><p>A lot of automated traffic is reaching Wysp right now. '
+            f'Your results open by themselves in a moment. If they don\'t, press the button.</p>'
+            f'<form action="/search" method="get">{keep}<input type="hidden" name="ok" value="1">{token_input()}<button>Show my results</button></form>'
+            f'<p class="muted">This keeps searches fast for everyone. Nothing about you or your search is saved.</p></article>'
+            f'<script src="/static/check.js?v={WYSP_VERSION}"></script>')
+
+
 class WyspServer(ThreadingHTTPServer):
     def handle_error(self, request, client_address):
         """A visitor who leaves before the page is ready isn't an error; those filled the journal with tracebacks."""
@@ -863,7 +889,7 @@ def main():
     def _stop(*_):
         counts.flush()          # keep the last minute of totals when the server restarts
         speed.flush()
-        sys.exit(0)
+        os._exit(0)             # not sys.exit: that waits for every queued job (Dec 30: systemd gave up after 90 s, and searches were down)
     signal.signal(signal.SIGTERM, _stop)
     import faulthandler      # "systemctl kill -s USR1 --kill-whom=main wysp" writes what every thread is doing to the journal (code lines only)
     faulthandler.register(signal.SIGUSR1, all_threads=True)

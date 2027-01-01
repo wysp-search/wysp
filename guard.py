@@ -54,6 +54,29 @@ def token_ok(vid, tok):
     return bool(tok) and any(hmac.compare_digest(tok, form_token(vid, o)) for o in (0, 1, 2))
 
 
+# Jan 1, 2027: a crawler using a different address for nearly every page asked for about 100,000 result pages a day
+# and filled the server, so the per-visitor limit below never saw it. It follows links on Wysp's own pages but never
+# runs the page script, so it lacks the js=1 cookie that every browser with scripts has by its second page.
+# Nobody is refused: a browser that runs scripts goes straight on, and anyone else presses one button.
+NEWCOMERS_A_MINUTE = 30      # searches a minute, all together, for browsers arriving from elsewhere without the cookie
+_newcomers = []
+
+
+def needs_check(cookie, form_ok, from_own_page):
+    """True when a search should show the "One quick step" page first. Looks only at this request; keeps nothing."""
+    if form_ok or re.search(r"(?:^|;\s*)(?:js=1|tz=|ok=1)", cookie or ""):
+        return False             # a script ran, or the search came from a Wysp search box
+    if from_own_page:
+        return True              # a link on a Wysp page, in a browser that never ran that page's script
+    now = time.time()
+    with _visits_lock:
+        _newcomers[:] = [t for t in _newcomers if t > now - 60]
+        if len(_newcomers) >= NEWCOMERS_A_MINUTE:
+            return True
+        _newcomers.append(now)
+    return False
+
+
 _hits = {}
 
 
@@ -91,6 +114,7 @@ def usage_html(cfg):
 <p class="muted">Searches kept on free sources since Wysp last restarted: {hb['bot']:,} from bots and scripts,
 {hb['no_form']:,} that didn't come from a browser or the search box, {hb['limit']:,} over the per-visitor limit,
 {hb['deep_page']:,} past page {int(cfg.get('paid_max_page', 3))}, {hb.get('too_fast', 0):,} turned away for searching too fast,
+{hb.get('check', 0):,} shown the “One quick step” page (almost all crawlers; nobody is refused),
 {hb.get('nojs', 0):,} from browsers that never ran the page script (after their first {NOJS_FREE_PAID} a day, or once half of today's Brave cap was used),
 and {hb.get('smart', 0):,} that didn't need them (a built-in tool answered, or the free sources already found a full page of good results).</p>
 <div class="caps">{cap_boxes}</div>

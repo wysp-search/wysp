@@ -192,8 +192,15 @@ systemctl enable --now wysp-crawl.timer >/dev/null
 [ -f "$APP/data/learn.db" ] || systemctl start --no-block wysp-crawl
 
 echo "== Setting up HTTPS for $DOMAIN and the grade-band addresses"
-# Caddy gets free Let's Encrypt certificates automatically. It writes no access logs unless told to.
+# Caddy gets free Let's Encrypt certificates automatically. It writes no access logs unless told to, but its error log
+# (when Wysp didn't answer) held the search and the visitor's address, so that is switched off too.
 cat > /etc/caddy/Caddyfile <<EOF
+{
+	log default {
+		exclude http.log.error
+	}
+}
+
 www.$DOMAIN {
 	redir https://$DOMAIN{uri} permanent
 }
