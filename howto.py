@@ -22,11 +22,12 @@ import urllib.parse
 import urllib.request
 
 import media
+from bytecache import MB, ByteCache
 
 _HOWTO = re.compile(r"(?i)^(?:how (?:to|do i|do you|can i|should i|would i|does one|do we)\b|steps? (?:to|for)\b|ways? to\b|"
                     r"best way to\b|instructions? (?:for|to)\b|tutorial\b|guide to\b)|\brecipes?$|^recipe for\b|\bhow to\b")
 _pool = cf.ThreadPoolExecutor(max_workers=6)
-_cache, _lock = {}, threading.Lock()
+_cache, _lock = ByteCache(20 * MB), threading.Lock()
 
 
 def is_howto(q):

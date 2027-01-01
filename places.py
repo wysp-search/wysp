@@ -21,6 +21,8 @@ import time
 import urllib.parse
 import urllib.request
 
+from bytecache import MB, ByteCache
+
 NOMINATIM = os.environ.get("NOMINATIM_URL", "https://nominatim.openstreetmap.org/search")
 # Public Overpass servers, tried in order: the main one is often busy, so mirrors back it up.
 # The public Overpass server is often overloaded, and its mirrors put up browser
@@ -100,7 +102,7 @@ def local_intent(q, school=False):
 
 
 # ------------------------------------------------------------ caching ----
-_cache, _lock = {}, threading.Lock()
+_cache, _lock = ByteCache(15 * MB), threading.Lock()
 _pool = cf.ThreadPoolExecutor(max_workers=6)
 
 

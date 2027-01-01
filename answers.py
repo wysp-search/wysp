@@ -23,8 +23,10 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
+from bytecache import MB, ByteCache
+
 TIMEOUT = 5
-_cache, _lock = {}, threading.Lock()
+_cache, _lock = ByteCache(60 * MB), threading.Lock()
 
 
 def _cached(key, ttl, fn, short=None):

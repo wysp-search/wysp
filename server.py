@@ -839,6 +839,13 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, "Not found", "text/plain")
 
 
+class WyspServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A visitor who leaves before the page is ready isn't an error; those filled the journal with tracebacks."""
+        if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            super().handle_error(request, client_address)
+
+
 def main():
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", "8080"))
@@ -863,7 +870,7 @@ def main():
     threading.Thread(target=tryask_refresh, daemon=True).start()
     threading.Thread(target=auto_tests_loop, daemon=True).start()
     threading.Thread(target=linkcheck_loop, daemon=True).start()
-    ThreadingHTTPServer((host, port), Handler).serve_forever()
+    WyspServer((host, port), Handler).serve_forever()
 
 
 if __name__ == "__main__":

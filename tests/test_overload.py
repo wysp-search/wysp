@@ -79,3 +79,30 @@ class OutageReport(unittest.TestCase):
     def test_source_errors_reach_the_report(self):
         import server
         self.assertIs(server.SOURCE_ERRORS, blend.SOURCE_ERRORS)
+
+
+class CacheMemory(unittest.TestCase):
+    def test_limited_by_size_oldest_first(self):
+        from bytecache import ByteCache
+        c = ByteCache(100_000)
+        for i in range(50):
+            c[i] = (time.time() + 60, [{"text": str(i) + "x" * 9_000}])
+        self.assertLessEqual(c.bytes, 100_000)
+        self.assertNotIn(0, c)
+        self.assertIn(49, c)
+        c[49] = (0, "small")
+        c.pop(48, None)
+        self.assertEqual(c.bytes, sum(c._sizes.values()))
+        self.assertEqual(len(c), len(c._sizes))
+        c["huge"] = "x" * 200_000       # never pushes everything else out
+        self.assertNotIn("huge", c)
+        self.assertIn(49, c)
+        c.clear()
+        self.assertEqual((c.bytes, c.pop("gone", None)), (0, None))
+
+    def test_the_big_caches_are_limited(self):
+        import answers
+        import howto
+        import places
+        total = sum(c.max_bytes for c in (core._cache, answers._cache, howto._cache, places._cache, results._ia_last_good))
+        self.assertLess(total, 250 * 1024 * 1024)

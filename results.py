@@ -1,7 +1,6 @@
 """Drawing the results pages: All, News, Books, Scholar, Images, Videos and Audio, the places panel,
 the Discover feeds, mixed rows, the side panel and the late-arriving answer box.
 """
-from collections import OrderedDict
 from pathlib import Path
 import base64
 import concurrent.futures as cf
@@ -31,6 +30,7 @@ from core import (
     error_reason, gdelt_record, host_blocked, load_config, optional_key, read_domain_files, speed_name,
     spend,
 )
+from bytecache import MB, ByteCache
 from guard import _req
 from ranking import MEDIUM_WORDS, RESULT_WORDS, bold_words, business_fb, business_name, business_words, match_strength, topic_words
 from websources import panel_for
@@ -1106,7 +1106,7 @@ def img_filters_html(q, filt):
             f'{f"<p class=\"muted small\">{' '.join(note)}</p>" if note else ""}</details>')
 
 
-_ia_last_good = OrderedDict()    # (tab, search, page, safe) -> the Internet Archive's last non-empty answer, in memory only
+_ia_last_good = ByteCache(20 * MB)    # (tab, search, page, safe) -> the Internet Archive's last non-empty answer, in memory only
 
 
 _PHOTO_SRC = {"inat", "openverse", "commons", "smithsonian", "pixabay", "pexels"}

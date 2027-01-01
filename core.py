@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 
 import media
+from bytecache import MB, ByteCache
 import skills
 import speed
 import students
@@ -28,7 +29,7 @@ CONFIG_PATH = Path(os.environ.get("CONFIG_PATH", HERE / "config.json"))
 REPORTS_PATH = Path(os.environ.get("REPORTS_PATH", HERE / "reports.jsonl"))
 SCHOOL_INDEX_PATH = HERE / "school_index.json"
 STATIC = HERE / "static"
-WYSP_VERSION = "2027-01-01a"
+WYSP_VERSION = "2027-01-01b"
 students.VERSION = WYSP_VERSION
 skills.VERSION = WYSP_VERSION
 todaypage.VERSION = WYSP_VERSION
@@ -226,7 +227,7 @@ SOURCE_CACHE_MAX = {"brave": 0, "searxng": 600}
 _config_lock = threading.Lock()
 _report_lock = threading.Lock()
 _blocklist_cache = {}
-_cache = {}
+_cache = ByteCache(120 * MB)
 _cache_lock = threading.Lock()
 
 
