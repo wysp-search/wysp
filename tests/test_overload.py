@@ -106,3 +106,32 @@ class CacheMemory(unittest.TestCase):
         import places
         total = sum(c.max_bytes for c in (core._cache, answers._cache, howto._cache, places._cache, results._ia_last_good))
         self.assertLess(total, 250 * 1024 * 1024)
+
+
+class WikipediaBusy(unittest.TestCase):
+    """Jan 2, 2027: "jane goodall" came back without its Wikipedia article, and nothing said Wikipedia had failed."""
+    BUSY = {"error": {"code": "cirrussearch-too-busy-error", "info": "Search is currently too busy. Please try again later."}}
+    GOOD = {"query": {"search": [{"title": "Jane Goodall", "snippet": "Jane Goodall was an English primatologist"}]}}
+
+    def ask(self, *replies):
+        import websources
+        core._cache.clear()
+        with mock.patch.object(websources, "_get_json", side_effect=list(replies)):
+            try:
+                return core.cached_call("wikipedia", websources.src_wikipedia, ("jane goodall", 1, 10, "strict", "9-12", ""), 3600)
+            finally:
+                self.cached = len(core._cache)
+
+    def test_asked_once_more(self):
+        self.assertEqual([r["title"] for r in self.ask(self.BUSY, self.GOOD)], ["Jane Goodall"])
+
+    def test_busy_twice_is_a_failure_and_not_cached(self):
+        import answers
+        with self.assertRaises(answers.WikiBusy):
+            self.ask(self.BUSY, self.BUSY)
+        self.assertEqual(self.cached, 0)
+
+    def test_other_replies_unchanged(self):
+        import answers
+        for d in ({"error": {"code": "no-such-entity"}}, {"query": {}}, [1], {"error": "text"}):
+            self.assertIs(answers.wiki_checked(d), d)
