@@ -54,8 +54,24 @@ def _get(url, ua, accept="application/json", limit=4_000_000, timeout=None):
         return r.read(limit)
 
 
+class WikiBusy(RuntimeError):
+    """Wikipedia (or a sister project) answered, but only to say it couldn't search just now."""
+
+
+_WIKI_BUSY = re.compile(r"^(?:cirrussearch-|internal_api_error|ratelimited|maxlag|readonly|failed-)")
+
+
+def wiki_checked(data):
+    """Wikipedia's API reports "too busy" with a normal HTTP 200 and an "error" part. Read as "no results", that was
+    kept in the cache, so a search could miss its own article for hours (Jan 2, 2027: "jane goodall")."""
+    err = data.get("error") if isinstance(data, dict) else None
+    if isinstance(err, dict) and _WIKI_BUSY.match(str(err.get("code", ""))):
+        raise WikiBusy(f"Wikipedia was busy ({str(err['code'])[:60]})")
+    return data
+
+
 def _json(url, ua, timeout=None):
-    return json.loads(_get(url, ua, timeout=timeout).decode("utf-8", "replace"))
+    return wiki_checked(json.loads(_get(url, ua, timeout=timeout).decode("utf-8", "replace")))
 
 
 def _strip(s):

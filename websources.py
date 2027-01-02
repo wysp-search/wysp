@@ -111,6 +111,14 @@ def src_official(q, page, n, safe, band, region=""):
     return out
 
 
+def _wiki_get(url):
+    """Asks Wikipedia, and once more when it says it's busy. Still busy counts as "didn't answer", never as no results."""
+    try:
+        return answers.wiki_checked(_get_json(url))
+    except answers.WikiBusy:
+        return answers.wiki_checked(_get_json(url))
+
+
 def src_wikipedia(q, page, n, safe, band, region=""):
     # K-5 gets Simple English Wikipedia, written for younger readers.
     host = "simple.wikipedia.org" if band == "k5" else "en.wikipedia.org"
@@ -129,10 +137,10 @@ def src_wikipedia(q, page, n, safe, band, region=""):
     sq = answers.define_word(q) or " ".join(t for t in re.findall(r"[\w'.-]+", q.lower()) if t not in _TOPIC_STOP) or q
     params = {"action": "query", "list": "search", "srsearch": sq, "format": "json",
               "srlimit": k + 4, "sroffset": (page - 1) * k, "srprop": "snippet"}
-    res = _get_json(base + "?" + urllib.parse.urlencode(params)).get("query", {}).get("search", []) or []
+    res = _wiki_get(base + "?" + urllib.parse.urlencode(params)).get("query", {}).get("search", []) or []
     if not res and len(words) > 1:
         params["srsearch"] = " OR ".join(words)
-        res = _get_json(base + "?" + urllib.parse.urlencode(params)).get("query", {}).get("search", []) or []
+        res = _wiki_get(base + "?" + urllib.parse.urlencode(params)).get("query", {}).get("search", []) or []
     out = []
     for r in res:
         snip = strip_tags(r.get("snippet", ""))
